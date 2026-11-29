@@ -77,6 +77,7 @@ export const labels: Record<string, string> = {
   eyebrow: "Üst etiket",
   description: "Açıklama",
   label: "Etiket",
+  visible: "Görünsün",
   date: "Tarih",
   dateRange: "Tarih aralığı",
   time: "Saat",

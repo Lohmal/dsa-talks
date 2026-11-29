@@ -36,12 +36,13 @@ function setAt(root: Json | undefined, path: Path, value: Json): Json {
   return { ...object, [key]: setAt(object[key as string], rest, value) };
 }
 
-// An empty copy of a list item, for "add": texts empty, lists empty, switches off. The photo
+// An empty copy of a list item, for "add": texts empty, lists empty, switches on (a new date is
+// shown, see "visible"). The photo
 // frame of a portrait speaker is left out (it only fits that one photo).
 function blank(value: Json | undefined): Json | undefined {
   if (typeof value === "string") return "";
   if (typeof value === "number") return 0;
-  if (typeof value === "boolean") return false;
+  if (typeof value === "boolean") return true;
   if (Array.isArray(value)) return [];
   if (isPair(value)) return { tr: Array.isArray(value.tr) ? [] : "", en: Array.isArray(value.en) ? [] : "" };
   if (isObject(value)) {
@@ -303,7 +304,9 @@ function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Jso
     // Album lists start empty, so their items get their shape here.
     const inAlbum = path[0] === "album";
     const albumTemplate = inAlbum && key === "items" ? emptyAlbumItem() : inAlbum && key === "sections" ? emptyAlbumSection() : undefined;
-    const itemTemplate = value[0] ?? (Array.isArray(fromDefaults) ? fromDefaults[0] : undefined) ?? albumTemplate;
+    // Fields added to the code later (e.g. "visible") are offered on items saved before them too.
+    const base = Array.isArray(fromDefaults) ? fromDefaults[0] : undefined;
+    const itemTemplate = isObject(value[0]) && isObject(base) ? { ...base, ...value[0] } : (value[0] ?? base ?? albumTemplate);
     return (
       <>
         {inAlbum && key === "items" && <AlbumHelp ctx={ctx} path={path} items={value} />}

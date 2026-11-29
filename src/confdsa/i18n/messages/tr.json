@@ -169,19 +169,23 @@
     "items": [
       {
         "label": "Özet Gönderimi Son Tarihi",
-        "date": "Daha sonra duyurulacak"
+        "date": "Daha sonra duyurulacak",
+        "visible": true
       },
       {
         "label": "Kabul Bildirimi",
-        "date": "Daha sonra duyurulacak"
+        "date": "Daha sonra duyurulacak",
+        "visible": true
       },
       {
         "label": "Kayıt Son Tarihi",
-        "date": "Daha sonra duyurulacak"
+        "date": "Daha sonra duyurulacak",
+        "visible": true
       },
       {
         "label": "Konferans Günleri",
-        "date": "04–05 Kasım 2026"
+        "date": "04–05 Kasım 2026",
+        "visible": true
       }
     ]
   },

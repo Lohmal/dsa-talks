@@ -169,19 +169,23 @@
     "items": [
       {
         "label": "Abstract Submission Deadline",
-        "date": "To be announced"
+        "date": "To be announced",
+        "visible": true
       },
       {
         "label": "Notification of Acceptance",
-        "date": "To be announced"
+        "date": "To be announced",
+        "visible": true
       },
       {
         "label": "Registration Deadline",
-        "date": "To be announced"
+        "date": "To be announced",
+        "visible": true
       },
       {
         "label": "Conference Days",
-        "date": "04–05 November 2026"
+        "date": "04–05 November 2026",
+        "visible": true
       }
     ]
   },
