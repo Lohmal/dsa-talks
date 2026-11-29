@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { moveAssetsToDisk } from "./moveAssets";
+import { copySeedPhotos, updateSeedPaths } from "./seedUploads";
 
 // First-run defaults and the move to events and years. Runs once per server process (see
 // instrumentation.ts) and again lazily where it matters (login, pages), so a fresh database is
@@ -147,6 +148,10 @@ export async function seedQuestions(editionId: string) {
 }
 
 async function run() {
+  // The photos that came with the site are served from the uploads folder too; needs no database.
+  const copied = await copySeedPhotos();
+  if (copied) console.log(`[bootstrap] ${copied} photos copied from seed/people to the uploads folder`);
+
   if ((await db.user.count()) === 0) await createFirstAdmin();
 
   for (const { event: data, survey } of EVENTS) {
@@ -181,6 +186,15 @@ async function run() {
     },
   });
   if (moved) console.log(`[bootstrap] ${moved} uploaded files moved from the database to the uploads folder`);
+
+  // Old /images/people/... addresses saved in the years' content change to the new ones.
+  const updated = await updateSeedPaths({
+    editions: () => db.edition.findMany({ select: { id: true, content: true } }),
+    updateEdition: async (id, content) => {
+      await db.edition.update({ where: { id }, data: { content: content as Prisma.InputJsonValue } });
+    },
+  });
+  if (updated) console.log(`[bootstrap] photo addresses updated in ${updated} years`);
 }
 
 let pending: Promise<void> | null = null;

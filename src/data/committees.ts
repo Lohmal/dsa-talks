@@ -1,7 +1,7 @@
 import type { Locale } from "@/i18n/LanguageProvider";
 
 // Committee members of an event year: names, titles and affiliations in both languages;
-// photos in public/images/people. Default list: committees.json.
+// photos in the uploads folder (from seed/people, lib/seedUploads.ts). Default list: committees.json.
 
 export type Localized = { en: string; tr: string };
 

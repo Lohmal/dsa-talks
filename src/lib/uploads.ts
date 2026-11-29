@@ -27,7 +27,8 @@ export const newUploadName = (extension: string) => `${randomBytes(16).toString(
 
 // The file behind an /uploads/<folder>/<name> address, or null if the address is not one of ours.
 export function uploadFile(url: string): string | null {
-  const match = url.match(/^\/uploads\/(images|files|videos)\/([0-9a-f]{32}\.([a-z0-9]{2,4}))$/);
+  // Random upload names, or people-<name> for the photos that came with the site (seedUploads.ts).
+  const match = url.match(/^\/uploads\/(images|files|videos)\/((?:[0-9a-f]{32}|people-[a-z0-9-]{1,80})\.([a-z0-9]{2,4}))$/);
   if (!match || !CONTENT_TYPES[match[3]]) return null;
   const file = resolve(UPLOAD_DIR, match[1], match[2]);
   return file.startsWith(UPLOAD_DIR + sep) ? file : null;

@@ -12,7 +12,7 @@ export type Member = {
   title?: Localized;
   affiliation?: Localized;
   foreign?: boolean; // non-Turkish name: capitalise with English rules (i → I, not İ)
-  photo?: string; // e.g. "/images/people/ilker-unal.webp"; initials are shown when missing
+  photo?: string; // e.g. "/uploads/images/people-ilker-unal.webp"; initials are shown when missing
 };
 
 // The name fields shared by committee members and speakers.

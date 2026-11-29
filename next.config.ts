@@ -14,12 +14,16 @@ const nextConfig: NextConfig = {
       { source: "/:year(\\d{4})/anket", destination: "/konferans-anketi/:year" },
     ];
   },
+  // The committee and speaker photos moved from public/images/people to the uploads folder.
+  redirects() {
+    return [{ source: "/images/people/:name", destination: "/uploads/images/people-:name", permanent: true }];
+  },
   // Two root layouts (CONFDSA and the event template), so unknown addresses get one 404 page.
   experimental: { globalNotFound: true },
   // Certificate fonts and logos are read from disk at request time; make sure hosting
   // platforms that bundle each route separately (Vercel) ship them too.
   outputFileTracingIncludes: {
-    "/**": ["./src/assets/**/*"],
+    "/**": ["./src/assets/**/*", "./seed/**/*"],
   },
   // Loaded with Node's require instead of being bundled: its zip library (unzipper) has an
   // optional, lazily required S3 integration that the bundler would otherwise try to resolve.
