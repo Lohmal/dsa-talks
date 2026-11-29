@@ -6,7 +6,8 @@ import { isPair } from "@/lib/bilingual";
 import { ActionForm, SubmitButton, type FormAction } from "@/components/admin/forms";
 import { inputClass } from "@/components/admin/ui";
 import { navigation, type NavItem } from "@/confdsa/config/navigation";
-import { emptyAlbumItem, emptyAlbumSection, videoEmbed } from "@/lib/album";
+import { emptyAlbumItem, emptyAlbumSection, videoSource } from "@/lib/album";
+import { CHUNK_BYTES, MAX_VIDEO_BYTES, VIDEO_ACCEPT, VIDEO_EXTENSIONS } from "@/lib/uploadLimits";
 import { fileKeys, labelOf } from "./labels";
 
 // One editor for everything a year shows: it walks the year's content tree and draws a field
@@ -482,58 +483,111 @@ function IconButton({ label, onClick, disabled, children }: { label: string; onC
   );
 }
 
-// Above the photos of an album section: how it works, a check of the video links, and several
-// photos at once.
+// Sends a video to /admin/upload/video in CHUNK_BYTES pieces, in order; answers its address.
+async function uploadVideo(file: File, onProgress: (percent: number) => void): Promise<string> {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (!(VIDEO_EXTENSIONS as readonly string[]).includes(extension)) throw new Error("yalnızca MP4, MOV veya WebM yüklenebilir");
+  if (file.size > MAX_VIDEO_BYTES) throw new Error("video 4 GB’tan büyük olamaz");
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const total = Math.max(1, Math.ceil(file.size / CHUNK_BYTES));
+  for (let index = 0; index < total; index++) {
+    const piece = file.slice(index * CHUNK_BYTES, (index + 1) * CHUNK_BYTES);
+    const query = new URLSearchParams({ id, index: String(index), total: String(total), ext: extension });
+    // A dropped connection is tried again a few times before giving up.
+    let response: Response | null = null;
+    for (let attempt = 0; attempt < 3 && !response?.ok; attempt++) {
+      response = await fetch(`/admin/upload/video?${query}`, { method: "POST", body: piece }).catch(() => null);
+      if (response && response.status < 500 && !response.ok) break;
+    }
+    if (!response?.ok) throw new Error((response && (await response.text())) || "bağlantı koptu");
+    onProgress(Math.round(((index + 1) / total) * 100));
+    if (index === total - 1) return ((await response.json()) as { url: string }).url;
+  }
+  throw new Error("yüklenemedi");
+}
+
+// Above the photos and videos of an album section: how it works, several photos at once,
+// videos (uploaded in pieces, with progress) and a check of the video addresses.
 function AlbumHelp({ ctx, path, items }: { ctx: Ctx; path: Path; items: Json[] }) {
-  const input = useRef<HTMLInputElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const videoInput = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
-  const badVideos = items.filter((item) => isObject(item) && typeof item.video === "string" && item.video && !videoEmbed(item.video)).length;
+  const badVideos = items.filter((item) => isObject(item) && typeof item.video === "string" && item.video && !videoSource(item.video)).length;
+
+  // Uploads the chosen files one by one and adds each finished one to the section.
+  const upload = async (files: File[], send: (file: File, label: string) => Promise<Json>) => {
+    const added: Json[] = [];
+    const failed: string[] = [];
+    for (const [index, file] of files.entries()) {
+      try {
+        added.push(await send(file, `${index + 1} / ${files.length}`));
+      } catch (error) {
+        failed.push(`${file.name}: ${error instanceof Error ? error.message : "yüklenemedi"}`);
+      }
+    }
+    setProgress("");
+    setErrors(failed);
+    if (added.length) ctx.update(path, [...items, ...added]);
+  };
+
+  const sendPhoto = async (file: File, label: string) => {
+    setProgress(`Fotoğraf ${label} yükleniyor…`);
+    const body = new FormData();
+    body.set("file", file);
+    const response = await fetch("/admin/upload?size=large", { method: "POST", body }).catch(() => null);
+    if (!response?.ok) throw new Error((response && (await response.text())) || "yüklenemedi");
+    return { ...emptyAlbumItem(), image: ((await response.json()) as { url: string }).url };
+  };
+  const sendVideo = async (file: File, label: string) => {
+    setProgress(`Video ${label} yükleniyor… %0`);
+    const url = await uploadVideo(file, (percent) => setProgress(`Video ${label} yükleniyor… %${percent}`));
+    return { ...emptyAlbumItem(), video: url };
+  };
+
+  const pick = (input: React.RefObject<HTMLInputElement | null>, accept: string, send: typeof sendPhoto) => (
+    <input
+      ref={input}
+      type="file"
+      multiple
+      accept={accept}
+      className="hidden"
+      onChange={(event) => {
+        const files = Array.from(event.target.files ?? []);
+        event.target.value = "";
+        if (files.length) void upload(files, send);
+      }}
+    />
+  );
+  const button = "inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 font-bold text-white disabled:opacity-60";
 
   return (
     <div className="mb-5 space-y-3 rounded-xl bg-surface p-4 text-sm text-muted ring-1 ring-line">
       <p>
-        Fotoğrafları yükleyin (JPG, PNG, WebP; en çok 8 MB, otomatik küçültülür). Videoları önce YouTube’a (liste dışı da
-        olabilir) ya da Vimeo’ya yükleyip bağlantısını <strong>Video bağlantısı</strong> alanına yapıştırın. Video
-        dosyaları büyük olduğu için siteye doğrudan yüklenmez. Albüm sayfasını{" "}
+        Fotoğraflar (JPG, PNG, WebP; en çok 9 MB) küçültülüp sunucuya kaydedilir. Videolar (MP4, MOV, WebM; en çok 4 GB)
+        olduğu gibi sunucuya yüklenir ve albümde oynatılır; ziyaretçi orijinalini indirebilir. Video yüklenirken bu
+        sayfadan ayrılmayın. Kapak için bir videoya ayrıca fotoğraf da ekleyebilirsiniz. YouTube ya da Vimeo bağlantısı
+        da <strong>Video</strong> alanına yapıştırılabilir. Albüm sayfasını{" "}
         {ctx.pageLabels.album ? "“Yayındaki sayfalar” sekmesinden" : "bu sekmenin başındaki “Yayında” kutusuyla"} açıp kapatın.
       </p>
       {badVideos > 0 && (
-        <p className="font-semibold text-brand">{badVideos} video bağlantısı tanınmadı; YouTube ya da Vimeo bağlantısı olmalı.</p>
+        <p className="font-semibold text-brand">
+          {badVideos} video adresi tanınmadı; yüklenmiş bir video ya da YouTube / Vimeo bağlantısı olmalı.
+        </p>
       )}
-      <input
-        ref={input}
-        type="file"
-        multiple
-        accept="image/png,image/jpeg,image/webp"
-        className="hidden"
-        onChange={async (event) => {
-          const files = Array.from(event.target.files ?? []);
-          event.target.value = "";
-          const added: Json[] = [];
-          const failed: string[] = [];
-          for (const [index, file] of files.entries()) {
-            setProgress(`${index + 1} / ${files.length} yükleniyor…`);
-            const body = new FormData();
-            body.set("file", file);
-            const response = await fetch("/admin/upload", { method: "POST", body }).catch(() => null);
-            if (response?.ok) added.push({ ...emptyAlbumItem(), image: ((await response.json()) as { url: string }).url });
-            else failed.push(`${file.name}: ${(response && (await response.text())) || "yüklenemedi"}`);
-          }
-          setProgress("");
-          setErrors(failed);
-          if (added.length) ctx.update(path, [...items, ...added]);
-        }}
-      />
-      <button
-        type="button"
-        disabled={!!progress}
-        onClick={() => input.current?.click()}
-        className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 font-bold text-white disabled:opacity-60"
-      >
-        {progress ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
-        {progress || "Birden çok fotoğraf yükle"}
-      </button>
+      {pick(photoInput, "image/png,image/jpeg,image/webp", sendPhoto)}
+      {pick(videoInput, VIDEO_ACCEPT, sendVideo)}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={!!progress} onClick={() => photoInput.current?.click()} className={button}>
+          {progress ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+          {progress || "Fotoğraf yükle (birden çok)"}
+        </button>
+        {!progress && (
+          <button type="button" onClick={() => videoInput.current?.click()} className={button}>
+            <Upload className="size-4" /> Video yükle
+          </button>
+        )}
+      </div>
       {errors.map((error) => (
         <p key={error} className="font-semibold text-brand">{error}</p>
       ))}

@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# files uploaded in the admin panel (photos, videos); backed up with the database
+/uploads/
+
 # next.js
 /.next/
 /out/

@@ -13,6 +13,10 @@ services:
     env_file: .env
     environment:
       AUTH_TRUST_HOST: "true"
+      UPLOAD_DIR: /app/uploads
+    # Photos and videos uploaded in the admin panel; survive rebuilds.
+    volumes:
+      - uploads:/app/uploads
     # Deliberately no depends_on: the site starts even if the mongo service below fails
     # (e.g. while DATABASE_URL still points to Atlas).
     restart: unless-stopped
@@ -42,3 +46,4 @@ services:
 
 volumes:
   mongo-data:
+  uploads:

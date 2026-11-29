@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, Play, X } from "lucide-react";
-import { albumItems, videoEmbed, type Album, type AlbumItem } from "@/lib/album";
+import { ChevronLeft, ChevronRight, Download, Play, X } from "lucide-react";
+import { albumItems, videoSource, type Album, type AlbumItem } from "@/lib/album";
 
 export type AlbumLabels = {
   photo: string;
@@ -15,13 +15,14 @@ export type AlbumLabels = {
   previous: string;
   next: string;
   play: string;
+  download: string;
 };
 
 type Locale = "tr" | "en";
 const pick = (pair: { tr: string; en: string } | undefined, locale: Locale) =>
   pair?.[locale] || pair?.[locale === "tr" ? "en" : "tr"] || "";
-const shown = (item: AlbumItem) => Boolean(item.image || videoEmbed(item.video));
-const isVideo = (item: AlbumItem) => Boolean(videoEmbed(item.video));
+const shown = (item: AlbumItem) => Boolean(item.image || videoSource(item.video));
+const isVideo = (item: AlbumItem) => Boolean(videoSource(item.video));
 
 // The album page of a year: a dark page with the cover, the counts, a tab per section and the
 // photos and videos of each section; a click opens them large (arrow keys, Esc). Used by both
@@ -119,8 +120,8 @@ export default function AlbumView({
               </div>
               <ul className="mt-6 columns-2 gap-3 md:columns-3">
                 {section.items.map((item, index) => {
-                  const video = videoEmbed(item.video);
-                  const preview = item.image || video?.thumbnail;
+                  const video = videoSource(item.video);
+                  const preview = item.image || (video?.kind === "embed" ? video.thumbnail : null);
                   const caption = pick(item.caption, locale);
                   return (
                     <li key={index} className="mb-3 break-inside-avoid">
@@ -140,6 +141,10 @@ export default function AlbumView({
                             loading="lazy"
                             className={`w-full transition-transform duration-500 group-hover:scale-[1.03] ${video ? "size-full object-cover" : "h-auto"}`}
                           />
+                        )}
+                        {!preview && video?.kind === "file" && (
+                          // The first frame of an uploaded video without its own cover photo.
+                          <video src={`${video.src}#t=0.5`} preload="metadata" muted playsInline className="size-full object-cover" />
                         )}
                         {video && (
                           <span className="absolute inset-0 grid place-items-center bg-black/30">
@@ -182,7 +187,7 @@ function Lightbox({
   labels: AlbumLabels;
 }) {
   const item = items[index];
-  const video = videoEmbed(item.video);
+  const video = videoSource(item.video);
   const caption = pick(item.caption, locale);
   const go = useCallback((step: number) => setIndex((index + step + items.length) % items.length), [index, items.length, setIndex]);
 
@@ -227,7 +232,17 @@ function Lightbox({
       </div>
       <div onClick={close} className="flex min-h-0 flex-1 items-center justify-center gap-3 py-3">
         {arrows("hidden sm:grid")}
-        {video ? (
+        {video?.kind === "file" ? (
+          <video
+            key={video.src}
+            src={video.src}
+            poster={item.image || undefined}
+            controls
+            autoPlay
+            playsInline
+            className="max-h-full w-full max-w-5xl rounded-xl bg-black"
+          />
+        ) : video ? (
           <iframe
             key={video.embed}
             src={video.embed}
@@ -243,7 +258,18 @@ function Lightbox({
       </div>
       <div className="flex items-center justify-between gap-3">
         {arrows("sm:hidden")}
-        <p className="min-w-0 flex-1 text-center text-white">{caption}</p>
+        <p className="min-w-0 flex-1 text-center text-white">
+          {caption}
+          {video?.kind === "file" && (
+            <a
+              href={`${video.src}?download`}
+              className="ml-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-3 py-1 text-sm font-semibold hover:bg-white/25"
+            >
+              <Download className="size-4" />
+              {labels.download}
+            </a>
+          )}
+        </p>
       </div>
     </div>,
     document.body,

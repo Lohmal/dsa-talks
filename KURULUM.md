@@ -601,8 +601,14 @@ bazında tutulmaya başladı. Geçişte veritabanının yapısı değişir; **ö
 
 ## 10. Yedekleme
 
-Bütün veriler (yanıtlar, sertifika kayıtları, metinler, yüklenen fotoğraflar ve PDF'ler) MongoDB'de; yedek için
-veritabanının kopyasını almak yeterli.
+Veriler iki yerde durur, ikisi birlikte yedeklenir:
+
+- **MongoDB:** yanıtlar, sertifika kayıtları, metinler, albümler (yalnızca dosya adresleri).
+- **`C:\dsa-talks\uploads` klasörü:** panelden yüklenen fotoğraflar, videolar ve PDF'ler. Bu klasör git'te yoktur;
+  `git pull` ona dokunmaz. Silinirse fotoğraflar ve videolar kaybolur.
+
+Yüklenenleri başka bir diske koymak istersen `.env`'e `UPLOAD_DIR="D:/dsa-talks-uploads"` yaz, klasördekileri
+oraya taşı ve hizmeti yeniden başlat.
 
 ### 10.1 Yedekleme aracını kur (bir kere)
 
@@ -616,7 +622,13 @@ veritabanının kopyasını almak yeterli.
 & "C:\mongodb-tools\bin\mongodump.exe" --uri="mongodb://127.0.0.1:27017/dsatalks?replicaSet=rs0" --archive="C:\dsa-talks-yedek\dsatalks-$(Get-Date -Format yyyy-MM-dd).archive"
 ```
 
-Yedek dosyasını ara ara sunucunun dışına da kopyala (bölümün ortak klasörü, harici disk vb.).
+Yüklenen dosyalar (yalnızca yeni ve değişenleri kopyalar):
+
+```powershell
+robocopy C:\dsa-talks\uploads C:\dsa-talks-yedek\uploads /E /XD tmp
+```
+
+Yedekleri ara ara sunucunun dışına da kopyala (bölümün ortak klasörü, harici disk vb.).
 
 ### 10.3 Yedekten geri dön
 
@@ -626,7 +638,13 @@ Hizmeti durdur, sonra:
 & "C:\mongodb-tools\bin\mongorestore.exe" --uri="mongodb://127.0.0.1:27017/?replicaSet=rs0" --archive="C:\dsa-talks-yedek\DOSYA-ADI.archive" --drop
 ```
 
-`--drop` veritabanındaki mevcut verileri yedektekiyle değiştirir. Sonra hizmeti başlat.
+`--drop` veritabanındaki mevcut verileri yedektekiyle değiştirir. Yüklenen dosyaları da geri kopyala:
+
+```powershell
+robocopy C:\dsa-talks-yedek\uploads C:\dsa-talks\uploads /E
+```
+
+Sonra hizmeti başlat.
 
 ### 10.4 Her gece otomatik yedek (isteğe bağlı)
 
@@ -635,8 +653,10 @@ Hizmeti durdur, sonra:
    for /f %%d in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"') do set TARIH=%%d
    "C:\mongodb-tools\bin\mongodump.exe" --uri="mongodb://127.0.0.1:27017/dsatalks?replicaSet=rs0" --archive="C:\dsa-talks-yedek\dsatalks-%TARIH%.archive"
    forfiles /p "C:\dsa-talks-yedek" /m *.archive /d -30 /c "cmd /c del @path"
+   robocopy C:\dsa-talks\uploads C:\dsa-talks-yedek\uploads /E /XD tmp /NP /NFL /NDL
    ```
-   İlk satır tarihi alır, son satır 30 günden eski yedekleri siler.
+   İlk satır tarihi alır, üçüncü satır 30 günden eski veritabanı yedeklerini siler, son satır yeni yüklenen
+   fotoğraf ve videoları yedek klasörüne ekler.
 2. `taskschd.msc` → **Create Task**:
    - General: `DSATalks yedek`, kullanıcı `SYSTEM`
    - Triggers: **Daily**, 03:00

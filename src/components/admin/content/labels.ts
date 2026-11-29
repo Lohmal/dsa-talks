@@ -10,7 +10,7 @@ export const labels: Record<string, string> = {
   album: "Albüm",
   published: "Yayında (Albüm sayfası açık ve menüde)",
   cover: "Kapak fotoğrafı (boşsa ilk fotoğraf)",
-  video: "Video bağlantısı (YouTube / Vimeo; fotoğraf yerine kapak olarak da kullanılabilir)",
+  video: "Video (yüklenen dosya ya da YouTube / Vimeo bağlantısı; fotoğraf alanı kapak olur)",
   caption: "Açıklama",
 
   // Text groups

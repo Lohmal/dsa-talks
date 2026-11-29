@@ -68,7 +68,7 @@ const eventInfo = z.object({
   certificateLogo: z
     .string()
     .max(300)
-    .refine((value) => value === "" || /^\/(media|images)\/[\w./-]+$/.test(value), "Logo adresi geçersiz.")
+    .refine((value) => value === "" || /^\/(media|images|uploads)\/[\w./-]+$/.test(value), "Logo adresi geçersiz.")
     .transform((value) => value || null),
 });
 

@@ -1,7 +1,6 @@
 // The photo and video album of a year (İçerik → Albüm): a cover, an intro and sections (e.g. one
-// per day), each with its photos and videos. Photos are uploaded (stored in the database,
-// /media/<id>); videos are YouTube or Vimeo links, since video files are too large for the
-// database and the upload limit.
+// per day), each with its photos and videos. Photos and videos are uploaded to the server's disk
+// (/uploads/..., lib/uploads.ts); a video can also be a YouTube or Vimeo link.
 type Pair = { tr: string; en: string };
 
 export type AlbumItem = { image: string; video: string; caption: Pair };
@@ -25,18 +24,23 @@ export const albumDefaults = (conference: boolean): Album => ({
 });
 
 export const albumItems = (album: Album) => album.sections.flatMap((section) => section.items);
-export const hasAlbumItems = (album: Album) => albumItems(album).some((item) => item.image || item.video);
+export const hasAlbumItems = (album: Album) => albumItems(album).some((item) => item.image || videoSource(item.video));
 
-// The player address and, for YouTube, a preview image of a video link; null if not supported.
-export function videoEmbed(url: string): { embed: string; thumbnail: string | null } | null {
+export type VideoSource = { kind: "file"; src: string } | { kind: "embed"; embed: string; thumbnail: string | null };
+
+// How to play a video: an uploaded file, or the player (and for YouTube a preview image) of a
+// YouTube or Vimeo link; null if not supported.
+export function videoSource(url: string): VideoSource | null {
+  if (/^\/uploads\/videos\/[0-9a-f]{32}\.(mp4|m4v|mov|webm)$/.test(url)) return { kind: "file", src: url };
   const youtube = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);
   if (youtube) {
     return {
+      kind: "embed",
       embed: `https://www.youtube-nocookie.com/embed/${youtube[1]}?autoplay=1&rel=0`,
       thumbnail: `https://i.ytimg.com/vi/${youtube[1]}/hqdefault.jpg`,
     };
   }
   const vimeo = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
-  if (vimeo) return { embed: `https://player.vimeo.com/video/${vimeo[1]}?autoplay=1&dnt=1`, thumbnail: null };
+  if (vimeo) return { kind: "embed", embed: `https://player.vimeo.com/video/${vimeo[1]}?autoplay=1&dnt=1`, thumbnail: null };
   return null;
 }

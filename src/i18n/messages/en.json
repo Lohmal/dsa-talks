@@ -362,6 +362,7 @@
     "close": "Close",
     "previous": "Previous",
     "next": "Next",
-    "play": "Play video"
+    "play": "Play video",
+    "download": "Download original"
   }
 }

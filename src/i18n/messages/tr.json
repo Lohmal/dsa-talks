@@ -362,6 +362,7 @@
     "close": "Kapat",
     "previous": "Önceki",
     "next": "Sonraki",
-    "play": "Videoyu oynat"
+    "play": "Videoyu oynat",
+    "download": "Orijinalini indir"
   }
 }

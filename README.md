@@ -46,13 +46,16 @@ published menu pages. *İçerik* in the panel edits the tree of the chosen year 
 (`src/components/admin/content`) and saves it whole into the year; texts added to the code later still show up
 (defaults under the saved tree). Field names in the editor: `src/components/admin/content/labels.ts`.
 
-Files uploaded in the panel are stored in the database (`Asset`) and served at `/media/<id>`; photos are shrunk
-and saved as WebP, certificate logos as PNG.
+Files uploaded in the panel are stored on the server's disk in `UPLOAD_DIR` (default `uploads/`, not in git) and
+served at `/uploads/<folder>/<name>` with byte ranges (`src/lib/uploads.ts`, `src/app/uploads`); photos are shrunk
+and saved as WebP, certificate logos as PNG. Videos are sent in 8 MB pieces (`/admin/upload/video`), small enough
+for the proxy, IIS and Cloudflare limits. Files uploaded before this, kept in the database (`Asset`), are still
+served at `/media/<id>`. Back up `uploads/` together with the database.
 
 **Album** (*İçerik → Albüm*, `src/lib/album.ts`, `src/components/AlbumView.tsx`): the photos and videos of a year in
 sections (e.g. one per day), at `/album` for CONFDSA (published under *Yayındaki sayfalar*) and
-`/etkinlikler/<event>/album` for events (the *Yayında* switch). Photos are uploaded (several at once); videos are
-YouTube or Vimeo links, since video files exceed the 16 MB MongoDB document and the upload limits.
+`/etkinlikler/<event>/album` for events (the *Yayında* switch). Photos and videos are uploaded (several at once;
+videos up to 4 GB, downloadable as the original); a video can also be a YouTube or Vimeo link.
 
 ## Survey, certificates and admin panel
 
