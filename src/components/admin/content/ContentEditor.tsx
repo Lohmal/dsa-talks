@@ -359,7 +359,12 @@ function Text({
       {lang && <span className="mb-1 block text-[0.65rem] font-extrabold uppercase tracking-wider text-muted">{lang === "tr" ? "Türkçe" : "English"}</span>}
       <div className="flex gap-2">
         {long ? <textarea rows={Math.min(8, Math.ceil(value.length / 80) + 1)} {...props} /> : <input {...props} />}
-        {file && <UploadButton onUploaded={(url) => ctx.update(path, url)} />}
+        {file && (
+          <UploadButton
+            onUploaded={(url) => ctx.update(path, url)}
+            accept={path.includes("abstractTemplateUrl") ? DOCUMENT_ACCEPT : IMAGE_ACCEPT}
+          />
+        )}
       </div>
       {file && value && /\.(png|jpe?g|webp)$|^\/media\//i.test(value) && (
         // eslint-disable-next-line @next/next/no-img-element -- a preview of any address, not a page image
@@ -597,7 +602,10 @@ function AlbumHelp({ ctx, path, items }: { ctx: Ctx; path: Path; items: Json[] }
 }
 
 // Sends a file to /admin/upload and puts the address of the stored file into the field.
-function UploadButton({ onUploaded }: { onUploaded: (url: string) => void }) {
+const IMAGE_ACCEPT = "image/png,image/jpeg,image/webp,application/pdf";
+const DOCUMENT_ACCEPT = ".doc,.docx,.pdf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+function UploadButton({ onUploaded, accept }: { onUploaded: (url: string) => void; accept: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -606,7 +614,7 @@ function UploadButton({ onUploaded }: { onUploaded: (url: string) => void }) {
       <input
         ref={input}
         type="file"
-        accept="image/png,image/jpeg,image/webp,application/pdf"
+        accept={accept}
         className="hidden"
         onChange={async (event) => {
           const file = event.target.files?.[0];

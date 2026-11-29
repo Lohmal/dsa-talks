@@ -17,6 +17,8 @@ export const CONTENT_TYPES: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
   pdf: "application/pdf",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   mp4: "video/mp4",
   m4v: "video/mp4",
   mov: "video/quicktime",

@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { adminOrNull } from "@/lib/admin";
 import { saveUpload } from "@/lib/uploads";
 
-// POST /admin/upload (multipart, field "file"): stores a photo, logo or PDF and answers with
+// POST /admin/upload (multipart, field "file"): stores a photo, logo, PDF or Word document and answers with
 // its address on the server's disk ({ url: "/uploads/images/<name>.webp" }, lib/uploads.ts). Videos go
 // to /admin/upload/video in pieces. Photos are turned upright, shrunk to at most 1600 px
 // and saved as WebP; ?as=png keeps a PNG (certificate logos: the certificate renderer reads
@@ -40,10 +40,17 @@ export async function POST(request: Request) {
   } else if (file.type === "application/pdf" && bytes.subarray(0, 5).toString() === "%PDF-") {
     data = bytes;
     extension = "pdf";
+  } else if (/\.docx$/i.test(file.name) && bytes.subarray(0, 4).equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) {
+    // .docx is a zip archive; .doc an OLE compound file. Both are only ever downloaded.
+    data = bytes;
+    extension = "docx";
+  } else if (/\.doc$/i.test(file.name) && bytes.subarray(0, 4).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0]))) {
+    data = bytes;
+    extension = "doc";
   } else {
-    return new Response("Yalnızca PNG, JPEG, WebP veya PDF yüklenebilir.", { status: 415 });
+    return new Response("Yalnızca PNG, JPEG, WebP, PDF veya Word (DOC, DOCX) yüklenebilir.", { status: 415 });
   }
 
-  const url = await saveUpload(extension === "pdf" ? "files" : "images", extension, data);
+  const url = await saveUpload(["pdf", "doc", "docx"].includes(extension) ? "files" : "images", extension, data);
   return Response.json({ url });
 }

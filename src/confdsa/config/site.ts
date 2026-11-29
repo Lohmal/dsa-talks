@@ -17,8 +17,11 @@ export const site = {
   // Used for the map on the Contact page and the "Get directions" link.
   mapQuery: "Adana Alparslan Türkeş Bilim ve Teknoloji Üniversitesi",
   // Fill these in when they are ready; empty values show an "Available soon" state.
-  cmtUrl: "",
+  // Abstract submission page: each card can be hidden; shown with an empty address it says "Coming soon".
+  showAbstractTemplate: true,
   abstractTemplateUrl: "",
+  showCmt: true,
+  cmtUrl: "",
 
   // The poster on the home page, per language.
   posterImage: { en: "/uploads/images/poster-confdsa-poster-en.webp", tr: "/uploads/images/poster-confdsa-poster-tr.webp" },

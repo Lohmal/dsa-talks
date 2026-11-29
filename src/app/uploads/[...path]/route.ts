@@ -14,7 +14,8 @@ export async function GET(request: Request, { params }: RouteContext<"/uploads/[
   if (!file || !info?.isFile()) return new Response("Not found", { status: 404 });
 
   const extension = url.slice(url.lastIndexOf(".") + 1);
-  const download = new URL(request.url).searchParams.has("download");
+  // Word documents are always downloaded, never opened in the browser.
+  const download = new URL(request.url).searchParams.has("download") || extension === "doc" || extension === "docx";
   const headers: Record<string, string> = {
     "Content-Type": CONTENT_TYPES[extension],
     "Accept-Ranges": "bytes",

@@ -107,8 +107,10 @@ export const labels: Record<string, string> = {
   universityUrl: "Üniversite web adresi",
   departmentUrl: "Bölüm web adresi",
   mapQuery: "Harita araması (Google Haritalar)",
-  cmtUrl: "Bildiri gönderim sistemi (CMT) adresi",
-  abstractTemplateUrl: "Bildiri şablonu dosyası",
+  showAbstractTemplate: "Özet gönderimi: “Özet Şablonu” kartı görünsün",
+  abstractTemplateUrl: "Özet şablonu dosyası (Word ya da PDF; boşsa “Yakında”)",
+  showCmt: "Özet gönderimi: “CMT ile Gönder” kartı görünsün",
+  cmtUrl: "CMT gönderim adresi (https://…; boşsa “Yakında”)",
   posterImage: "Afiş görseli",
   posterPdf: "Afiş PDF",
 
