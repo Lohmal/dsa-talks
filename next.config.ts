@@ -14,9 +14,14 @@ const nextConfig: NextConfig = {
       { source: "/:year(\\d{4})/anket", destination: "/konferans-anketi/:year" },
     ];
   },
-  // The committee and speaker photos moved from public/images/people to the uploads folder.
+  // The photos and the poster moved from public/ to the uploads folder (src/lib/seedUploads.ts).
   redirects() {
-    return [{ source: "/images/people/:name", destination: "/uploads/images/people-:name", permanent: true }];
+    return [
+      { source: "/images/people/:name", destination: "/uploads/images/people-:name", permanent: true },
+      { source: "/images/speakers/:name", destination: "/uploads/images/speakers-:name", permanent: true },
+      { source: "/images/poster/:name", destination: "/uploads/images/poster-:name", permanent: true },
+      { source: "/files/:name", destination: "/uploads/files/poster-:name", permanent: true },
+    ];
   },
   // Two root layouts (CONFDSA and the event template), so unknown addresses get one 404 page.
   experimental: { globalNotFound: true },

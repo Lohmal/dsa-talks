@@ -50,9 +50,12 @@ Files uploaded in the panel are stored on the server's disk in `UPLOAD_DIR` (def
 served at `/uploads/<folder>/<name>` with byte ranges (`src/lib/uploads.ts`, `src/app/uploads`); photos are shrunk
 and saved as WebP, certificate logos as PNG. Videos are sent in 8 MB pieces (`/admin/upload/video`), small enough
 for the proxy, IIS and Cloudflare limits. Files uploaded earlier into the database (`Asset`) are moved to
-`uploads/` on start-up (`src/lib/moveAssets.ts`); their old `/media/<id>` addresses redirect to the new ones. The committee and speaker photos that come with the site are kept in
-`seed/people` and copied to `uploads/images/people-<name>` on start-up (`src/lib/seedUploads.ts`; a photo already in
-`uploads/` is never overwritten), so they are served and replaced like any upload. Back up `uploads/` together with the database.
+`uploads/` on start-up (`src/lib/moveAssets.ts`); their old `/media/<id>` addresses redirect to the new ones.
+
+The files that come with the site (committee and speaker photos, the CONFDSA poster) are kept in `seed/<group>` and
+copied to `uploads/<folder>/<group>-<name>` on start-up (`src/lib/seedUploads.ts`; a file already in `uploads/` is
+never overwritten), so they are served and replaced like any upload; their old `/images/...` and `/files/...`
+addresses redirect. `public/` keeps only the site's own logos and icons. Back up `uploads/` together with the database.
 
 **Album** (*İçerik → Albüm*, `src/lib/album.ts`, `src/components/AlbumView.tsx`): the photos and videos of a year in
 sections (e.g. one per day), at `/album` for CONFDSA (published under *Yayındaki sayfalar*) and
@@ -89,8 +92,8 @@ src/app/(event)/            event template pages, survey, /dogrula, /kvkk, admin
 src/confdsa/                CONFDSA components, texts, data, menu (config/navigation.ts), content defaults
 src/components/             event template components, survey UI, admin UI (content editor in admin/content)
 src/lib/                    editions (years), bootstrap, survey, certificates, mail queue, stats, export, auth helpers
-public/                     posters, logos
-seed/people/                committee and speaker photos, copied to uploads/ on start-up
+public/                     the site's own logos and icons
+seed/                       committee and speaker photos, the CONFDSA poster; copied to uploads/ on start-up
 ```
 
 ## SEO

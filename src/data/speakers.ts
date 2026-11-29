@@ -31,7 +31,7 @@ export const defaultSpeakers: Speaker[] = [
       en: ["Çukurova University", "Faculty of Medicine, Dept. of Biostatistics"],
       tr: ["Çukurova Üniversitesi", "Tıp Fakültesi, Biyoistatistik Anabilim Dalı"],
     },
-    photo: "/images/speakers/ilker-unal.webp",
+    photo: "/uploads/images/speakers-ilker-unal.webp",
     // Original 768×1181 portrait: shown from the hair to the shoulders, face in the middle,
     // with the dark wall of the photo continued on both sides.
     frame: { photoWidth: 768, photoHeight: 1181, width: 85.3, left: 8.9, top: -3.3, backdrop: "linear-gradient(to right, #262321, #3a3532 60%, #423d3b)" },
@@ -62,7 +62,7 @@ export const defaultSpeakers: Speaker[] = [
       en: ["FİGES", "Academic Planning and Development Engineer"],
       tr: ["FİGES", "Akademik Planlama ve Geliştirme Mühendisi"],
     },
-    photo: "/images/speakers/silvan-schwaller.webp",
+    photo: "/uploads/images/speakers-silvan-schwaller.webp",
     bio: {
       en: [
         "After graduating from the Department of Aerospace Engineering at Middle East Technical University (METU) in 2019, he completed a master’s degree in Engineering Management at Galatasaray University. He currently works as a Customer Success Engineer at FİGES A.Ş., where he supports academics, researchers and students working on a wide range of topics at universities with MATLAB & Simulink.",
@@ -80,7 +80,7 @@ export const defaultSpeakers: Speaker[] = [
       en: ["Rice University", "Center for Research and Computing"],
       tr: ["Rice Üniversitesi", "Center for Research and Computing"],
     },
-    photo: "/images/speakers/recep-erol.webp",
+    photo: "/uploads/images/speakers-recep-erol.webp",
     bio: {
       en: [
         "Dr. Recep Erol works in high-performance computing (HPC), machine learning and artificial intelligence at the Center for Research Computing at Rice University. He received his PhD from the University of Arkansas at Little Rock in 2024. For more than ten years he has worked on machine learning, deep learning and the optimization of computing systems.",

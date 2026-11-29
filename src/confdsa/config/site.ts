@@ -21,6 +21,6 @@ export const site = {
   abstractTemplateUrl: "",
 
   // The poster on the home page, per language.
-  posterImage: { en: "/images/poster/confdsa-poster-en.webp", tr: "/images/poster/confdsa-poster-tr.webp" },
-  posterPdf: { en: "/files/confdsa-poster-en.pdf", tr: "/files/confdsa-poster-tr.pdf" },
+  posterImage: { en: "/uploads/images/poster-confdsa-poster-en.webp", tr: "/uploads/images/poster-confdsa-poster-tr.webp" },
+  posterPdf: { en: "/uploads/files/poster-confdsa-poster-en.pdf", tr: "/uploads/files/poster-confdsa-poster-tr.pdf" },
 };

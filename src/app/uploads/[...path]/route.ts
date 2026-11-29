@@ -19,7 +19,11 @@ export async function GET(request: Request, { params }: RouteContext<"/uploads/[
     "Content-Type": CONTENT_TYPES[extension],
     "Accept-Ranges": "bytes",
     "Cache-Control": "public, max-age=31536000, immutable",
-    "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+    // Browsers refuse to show a PDF in a sandboxed page, and their PDF viewers keep a PDF's own
+    // scripts away from this site anyway; everything else is sandboxed.
+    ...(extension !== "pdf" && {
+      "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+    }),
     "X-Content-Type-Options": "nosniff",
     ...(download && { "Content-Disposition": `attachment; filename="${url.split("/").pop()}"` }),
   };
