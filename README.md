@@ -49,8 +49,8 @@ published menu pages. *İçerik* in the panel edits the tree of the chosen year 
 Files uploaded in the panel are stored on the server's disk in `UPLOAD_DIR` (default `uploads/`, not in git) and
 served at `/uploads/<folder>/<name>` with byte ranges (`src/lib/uploads.ts`, `src/app/uploads`); photos are shrunk
 and saved as WebP, certificate logos as PNG. Videos are sent in 8 MB pieces (`/admin/upload/video`), small enough
-for the proxy, IIS and Cloudflare limits. Files uploaded before this, kept in the database (`Asset`), are still
-served at `/media/<id>`. Back up `uploads/` together with the database.
+for the proxy, IIS and Cloudflare limits. Files uploaded earlier into the database (`Asset`) are moved to
+`uploads/` on start-up (`src/lib/moveAssets.ts`); their old `/media/<id>` addresses redirect to the new ones. Back up `uploads/` together with the database.
 
 **Album** (*İçerik → Albüm*, `src/lib/album.ts`, `src/components/AlbumView.tsx`): the photos and videos of a year in
 sections (e.g. one per day), at `/album` for CONFDSA (published under *Yayındaki sayfalar*) and
