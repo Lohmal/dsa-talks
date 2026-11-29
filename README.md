@@ -49,6 +49,11 @@ published menu pages. *İçerik* in the panel edits the tree of the chosen year 
 Files uploaded in the panel are stored in the database (`Asset`) and served at `/media/<id>`; photos are shrunk
 and saved as WebP, certificate logos as PNG.
 
+**Album** (*İçerik → Albüm*, `src/lib/album.ts`, `src/components/AlbumView.tsx`): the photos and videos of a year in
+sections (e.g. one per day), at `/album` for CONFDSA (published under *Yayındaki sayfalar*) and
+`/etkinlikler/<event>/album` for events (the *Yayında* switch). Photos are uploaded (several at once); videos are
+YouTube or Vimeo links, since video files exceed the 16 MB MongoDB document and the upload limits.
+
 ## Survey, certificates and admin panel
 
 - **Survey**: `/anket` (DSATalks 2026, the printed QR codes), `/etkinlikler/<event>/<year>/anket`, and

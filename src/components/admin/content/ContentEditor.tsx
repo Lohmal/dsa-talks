@@ -6,7 +6,7 @@ import { isPair } from "@/lib/bilingual";
 import { ActionForm, SubmitButton, type FormAction } from "@/components/admin/forms";
 import { inputClass } from "@/components/admin/ui";
 import { navigation, type NavItem } from "@/confdsa/config/navigation";
-import { emptyGalleryItem, videoEmbed } from "@/lib/gallery";
+import { emptyAlbumItem, emptyAlbumSection, videoEmbed } from "@/lib/album";
 import { fileKeys, labelOf } from "./labels";
 
 // One editor for everything a year shows: it walks the year's content tree and draws a field
@@ -299,11 +299,13 @@ function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Jso
   if (Array.isArray(value)) {
     // New items copy the shape of the first one, or of the first item in the code defaults.
     const fromDefaults = getAt(ctx.defaults, path.map((part) => (typeof part === "number" ? 0 : part)));
-    // The gallery starts empty, so its items get their shape here.
-    const itemTemplate = value[0] ?? (Array.isArray(fromDefaults) ? fromDefaults[0] : undefined) ?? (key === "gallery" ? emptyGalleryItem() : undefined);
+    // Album lists start empty, so their items get their shape here.
+    const inAlbum = path[0] === "album";
+    const albumTemplate = inAlbum && key === "items" ? emptyAlbumItem() : inAlbum && key === "sections" ? emptyAlbumSection() : undefined;
+    const itemTemplate = value[0] ?? (Array.isArray(fromDefaults) ? fromDefaults[0] : undefined) ?? albumTemplate;
     return (
       <>
-        {key === "gallery" && path.length === 1 && <GalleryHelp ctx={ctx} path={path} items={value} />}
+        {inAlbum && key === "items" && <AlbumHelp ctx={ctx} path={path} items={value} />}
         <List ctx={ctx} path={path} items={value} template={itemTemplate ?? template} label={label} />
       </>
     );
@@ -480,8 +482,9 @@ function IconButton({ label, onClick, disabled, children }: { label: string; onC
   );
 }
 
-// Above the gallery list: how it works, a check of the video links, and several photos at once.
-function GalleryHelp({ ctx, path, items }: { ctx: Ctx; path: Path; items: Json[] }) {
+// Above the photos of an album section: how it works, a check of the video links, and several
+// photos at once.
+function AlbumHelp({ ctx, path, items }: { ctx: Ctx; path: Path; items: Json[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -492,8 +495,8 @@ function GalleryHelp({ ctx, path, items }: { ctx: Ctx; path: Path; items: Json[]
       <p>
         Fotoğrafları yükleyin (JPG, PNG, WebP; en çok 8 MB, otomatik küçültülür). Videoları önce YouTube’a (liste dışı da
         olabilir) ya da Vimeo’ya yükleyip bağlantısını <strong>Video bağlantısı</strong> alanına yapıştırın. Video
-        dosyaları büyük olduğu için siteye doğrudan yüklenmez. Galeride en az bir öğe olunca sayfa menüde görünür
-        {ctx.pageLabels.gallery ? " (CONFDSA’da ayrıca “Yayındaki sayfalar”dan Galeri’yi açın)" : ""}.
+        dosyaları büyük olduğu için siteye doğrudan yüklenmez. Albüm sayfasını{" "}
+        {ctx.pageLabels.album ? "“Yayındaki sayfalar” sekmesinden" : "bu sekmenin başındaki “Yayında” kutusuyla"} açıp kapatın.
       </p>
       {badVideos > 0 && (
         <p className="font-semibold text-brand">{badVideos} video bağlantısı tanınmadı; YouTube ya da Vimeo bağlantısı olmalı.</p>
@@ -514,7 +517,7 @@ function GalleryHelp({ ctx, path, items }: { ctx: Ctx; path: Path; items: Json[]
             const body = new FormData();
             body.set("file", file);
             const response = await fetch("/admin/upload", { method: "POST", body }).catch(() => null);
-            if (response?.ok) added.push({ ...emptyGalleryItem(), image: ((await response.json()) as { url: string }).url });
+            if (response?.ok) added.push({ ...emptyAlbumItem(), image: ((await response.json()) as { url: string }).url });
             else failed.push(`${file.name}: ${(response && (await response.text())) || "yüklenemedi"}`);
           }
           setProgress("");

@@ -31,7 +31,7 @@
     "socialActivities": "Sosyal Etkinlikler",
     "awards": "Ödüller",
     "paperPublications": "Yayınlar",
-    "gallery": "Galeri",
+    "album": "Albüm",
     "menu": "Menü",
     "closeMenu": "Menüyü kapat",
     "overview": "Genel Bakış"
@@ -426,8 +426,11 @@
     "closing": "Daha iyi bir gelecek için,",
     "footer": "Adana Alparslan Türkeş Bilim ve Teknoloji Üniversitesi · Veri Bilimi ve Analitiği Bölümü"
   },
-  "gallery": {
-    "intro": "Konferanstan fotoğraflar ve videolar.",
+  "album": {
+    "photo": "fotoğraf",
+    "photos": "fotoğraf",
+    "video": "video",
+    "videos": "video",
     "empty": "Fotoğraf ve videolar etkinlikten sonra burada paylaşılacaktır.",
     "close": "Kapat",
     "previous": "Önceki",

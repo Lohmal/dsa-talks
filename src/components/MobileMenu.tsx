@@ -6,21 +6,22 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CalendarDays, Globe, Images, Info, Mail, MapPin, Mic, Users, X, type LucideIcon } from "lucide-react";
 import { LanguageSwitcher, Wordmark } from "./ui";
 import { useLanguage } from "@/i18n/LanguageProvider";
+import { hasAlbumItems } from "@/lib/album";
 
-export type SectionId = "about" | "speakers" | "program" | "committees" | "venue" | "gallery";
+export type SectionId = "about" | "speakers" | "program" | "committees" | "venue" | "album";
 
-// The menu of an event page; the gallery only once it has photos or videos.
+// The menu of an event page; the album once it is published and has photos or videos.
 export function useSections(): SectionId[] {
-  const { gallery } = useLanguage();
+  const { album } = useLanguage();
   const base: SectionId[] = ["about", "speakers", "program", "committees", "venue"];
-  return gallery.length ? [...base, "gallery"] : base;
+  return album.published && hasAlbumItems(album) ? [...base, "album"] : base;
 }
 
 // Sections of the event page are anchors (#id there, <event page>/#id elsewhere); the
-// committees and the gallery have pages of their own.
+// committees and the album have pages of their own.
 export function sectionHref(id: SectionId, onHome: boolean, base: string) {
   if (id === "committees") return `${base}/kurullar`;
-  if (id === "gallery") return `${base}/galeri`;
+  if (id === "album") return `${base}/album`;
   return onHome ? `#${id}` : `${base}/#${id}`;
 }
 
@@ -30,7 +31,7 @@ const icons: Record<SectionId, LucideIcon> = {
   program: CalendarDays,
   committees: Users,
   venue: MapPin,
-  gallery: Images,
+  album: Images,
 };
 
 const EASE = [0.22, 1, 0.36, 1] as const;

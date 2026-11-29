@@ -19,7 +19,7 @@
     "program": "Program",
     "committees": "Committees",
     "venue": "Venue",
-    "gallery": "Gallery",
+    "album": "Album",
     "menu": "Menu",
     "closeMenu": "Close menu",
     "language": "Language"
@@ -353,9 +353,11 @@
     "closing": "For a better future,",
     "footer": "Adana Alparslan Türkeş Science and Technology University · Department of Data Science and Analytics"
   },
-  "gallery": {
-    "title": "Gallery",
-    "intro": "Photos and videos from the event.",
+  "album": {
+    "photo": "photo",
+    "photos": "photos",
+    "video": "video",
+    "videos": "videos",
     "empty": "Photos and videos will be shared here after the event.",
     "close": "Close",
     "previous": "Previous",

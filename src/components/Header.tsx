@@ -24,8 +24,8 @@ export default function Header() {
     ? spied
     : pathname.startsWith(`${base}/kurullar`)
       ? "committees"
-      : pathname.startsWith(`${base}/galeri`)
-        ? "gallery"
+      : pathname.startsWith(`${base}/album`)
+        ? "album"
         : null;
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 

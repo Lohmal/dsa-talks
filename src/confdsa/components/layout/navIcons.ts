@@ -42,5 +42,5 @@ export const navIcons: Record<NavKey, IconComponent> = {
   awards: TrophyIcon,
   paperPublications: BookIcon,
   events: CalendarIcon,
-  gallery: ImagesIcon,
+  album: ImagesIcon,
 };

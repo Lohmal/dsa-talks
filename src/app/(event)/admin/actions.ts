@@ -338,7 +338,7 @@ export async function logout() {
 
 // ── Content of the chosen year (texts, details, speakers, committees, pages) ────────────
 
-const CONTENT_KEYS = ["messages", "site", "speakers", "committees", "pages"];
+const CONTENT_KEYS = ["messages", "site", "speakers", "committees", "pages", "album"];
 
 export async function saveContent(_: ActionState, formData: FormData) {
   await requireAdmin();
