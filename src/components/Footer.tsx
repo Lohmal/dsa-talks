@@ -7,16 +7,9 @@ import { sectionHref, useSections } from "./MobileMenu";
 import { setConsent } from "@/lib/consent";
 import { Container, LanguageSwitcher, Wordmark } from "./ui";
 import { useLanguage } from "@/i18n/LanguageProvider";
+import { socialIcons } from "@/components/SocialIcon";
+import { socialLinks } from "@/lib/social";
 
-function InstagramIcon({ className = "size-5" }: { className?: string }) {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={className}>
-      <rect x="2" y="2" width="20" height="20" rx="5" />
-      <circle cx="12" cy="12" r="4" />
-      <path d="M17.5 6.5h.01" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 
 function ColumnTitle({ children }: { children: React.ReactNode }) {
@@ -32,7 +25,8 @@ export default function Footer() {
   const contacts = [
     { href: `mailto:${site.email}`, icon: Mail, label: site.email },
     { href: site.websiteUrl, icon: Globe, label: site.websiteUrl.replace("https://", "") },
-    { href: `https://www.instagram.com/${site.instagram}`, icon: InstagramIcon, label: `@${site.instagram}` },
+    // Social accounts that are filled in (Bilgiler ve bağlantılar).
+    ...socialLinks(site).map(({ key, href, label }) => ({ href, icon: socialIcons[key], label })),
   ];
   const external = (href: string) => (href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {});
 

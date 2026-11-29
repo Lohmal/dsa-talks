@@ -5,12 +5,13 @@ import FadeIn from "@/confdsa/components/ui/FadeIn";
 import {
   BuildingIcon,
   GlobeIcon,
-  InstagramIcon,
   MailIcon,
   MapPinIcon,
   NavigationIcon,
 } from "@/confdsa/components/ui/Icons";
 import { useLanguage } from "@/confdsa/i18n/LanguageProvider";
+import { socialIcons } from "@/components/SocialIcon";
+import { socialLinks } from "@/lib/social";
 
 export default function ContactInfo() {
   const { m, site } = useLanguage();
@@ -24,12 +25,8 @@ export default function ContactInfo() {
       value: site.url.replace("https://", ""),
       href: site.url,
     },
-    {
-      icon: InstagramIcon,
-      label: m.contact.instagram,
-      value: `@${site.instagram}`,
-      href: `https://instagram.com/${site.instagram}`,
-    },
+    // Social accounts that are filled in (Bilgiler ve bağlantılar).
+    ...socialLinks(site).map(({ key, name, href, label }) => ({ icon: socialIcons[key], label: name, value: label, href })),
     { icon: BuildingIcon, label: m.contact.venue, value: `${m.meta.venue}, ${m.meta.university}` },
     { icon: MapPinIcon, label: m.contact.address, value: m.contact.addressValue },
   ];

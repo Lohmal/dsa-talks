@@ -6,10 +6,11 @@ import {
   BuildingIcon,
   CalendarIcon,
   GlobeIcon,
-  InstagramIcon,
   MailIcon,
   MapPinIcon,
 } from "@/confdsa/components/ui/Icons";
+import { socialIcons } from "@/components/SocialIcon";
+import { socialLinks } from "@/lib/social";
 import Logo from "./Logo";
 import { navIcons } from "./navIcons";
 import { visibleNavigation } from "@/confdsa/config/navigation";
@@ -28,7 +29,8 @@ export default function Footer() {
   const contacts = [
     { icon: MailIcon, label: site.email, href: `mailto:${site.email}`, external: false },
     { icon: GlobeIcon, label: site.url.replace("https://", ""), href: site.url, external: false },
-    { icon: InstagramIcon, label: `@${site.instagram}`, href: `https://instagram.com/${site.instagram}`, external: true },
+    // Social accounts that are filled in (Bilgiler ve bağlantılar).
+    ...socialLinks(site).map(({ key, href, label }) => ({ icon: socialIcons[key], label, href, external: true })),
   ];
 
   return (

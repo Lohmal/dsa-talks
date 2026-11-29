@@ -4,7 +4,14 @@ export const site = {
   // As on the speaker posters.
   websiteUrl: "https://confdsa.atu.edu.tr",
   email: "confdsa@atu.edu.tr",
+  // Instagram account name; empty hides it.
   instagram: "atu_dsa",
+  // Social accounts: full addresses (https://…); empty ones are not shown.
+  linkedin: "",
+  github: "",
+  youtube: "",
+  x: "",
+  facebook: "",
   universityUrl: "https://www.atu.edu.tr",
   departmentUrl: "https://vba.atu.edu.tr",
   // Used for the map and the "Get directions" link.
