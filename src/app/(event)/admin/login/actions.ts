@@ -7,7 +7,10 @@ import { db } from "@/lib/db";
 import { CODE_MINUTES, resendLoginCode, startLoginCode } from "@/lib/loginCode";
 import { sendLoginCodeMail } from "@/lib/mail";
 
-// Signing in takes two steps: e-mail and password, then the code e-mailed to the admin.
+// Signing in takes two steps: e-mail and password, then the code e-mailed to the admin. While
+// the panel has a single admin (a fresh installation) the password is enough: the code step is
+// skipped, so the first sign-in works before e-mail is set up. Once a second admin is added,
+// every sign-in needs the code again.
 export type LoginState =
   | { step: "password"; error?: string }
   | { step: "code"; ticket: string; email: string; error?: string; resent?: boolean }; // email: where the code went
@@ -51,6 +54,10 @@ async function sendCode(formData: FormData): Promise<LoginState> {
 
   const started = await startLoginCode(user.id);
   if (!started) return { step: "password", error: "Kısa sürede çok fazla kod istendi. 15 dakika sonra tekrar deneyin." };
+  // The only admin: the code is checked right here instead of being e-mailed.
+  if ((await db.user.count()) === 1) {
+    return finishSignIn({ step: "code", ticket: started.ticket, email: user.email }, started.code, formData.get("next"));
+  }
   const sentTo = await mailCode(user, started.code);
   if (!sentTo) {
     return { step: "password", error: "Doğrulama kodu e-postası gönderilemedi. Biraz sonra tekrar deneyin." };
@@ -70,12 +77,12 @@ async function resendCode(state: Extract<LoginState, { step: "code" }>): Promise
   return { ...state, resent: true, error: undefined };
 }
 
-async function verifyCode(state: Extract<LoginState, { step: "code" }>, formData: FormData): Promise<LoginState> {
-  const next = String(formData.get("next") ?? "");
+async function finishSignIn(state: Extract<LoginState, { step: "code" }>, code: unknown, nextPath: unknown): Promise<LoginState> {
+  const next = String(nextPath ?? "");
   try {
     await signIn("credentials", {
       ticket: state.ticket,
-      code: formData.get("code"),
+      code,
       // Only paths inside the panel, never another site.
       redirectTo: next.startsWith("/admin") && !next.startsWith("/admin/login") ? next : "/admin",
     });
@@ -97,6 +104,6 @@ export async function login(state: LoginState, formData: FormData): Promise<Logi
   const intent = formData.get("intent");
   if (intent === "back") return { step: "password" };
   if (state.step === "code" && intent === "resend") return resendCode(state);
-  if (state.step === "code" && intent === "code") return verifyCode(state, formData);
+  if (state.step === "code" && intent === "code") return finishSignIn(state, formData.get("code"), formData.get("next"));
   return sendCode(formData);
 }
