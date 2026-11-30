@@ -2,21 +2,23 @@ import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { localize } from "@/lib/bilingual";
-import { loadEventYear } from "@/lib/eventPages";
+import { eventContent, findEdition } from "@/lib/editions";
 import type { Messages } from "@/i18n/LanguageProvider";
 
 // Link preview for WhatsApp, LinkedIn, X…: the poster's red band in 1200×630, with the name,
-// slogan, date and venue of the event's current year.
+// slogan, date and venue of an event year (its current year without one). Served at
+// <event page>/og and linked from every page of the event (eventMetadata in lib/eventPages.ts),
+// so its sub-pages (committees, album, earlier years) show it too.
 
-export const alt = "Event of the Department of Data Science and Analytics, ATÜ, Adana";
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
+const size = { width: 1200, height: 630 };
 
 const fonts = join(process.cwd(), "src/assets/fonts");
 
-export default async function Image({ params }: { params: Promise<{ event: string }> }) {
-  const { content } = await loadEventYear((await params).event);
-  const m = localize<Messages>(content.messages, "en");
+export async function eventPreviewImage(slug: string, year?: string) {
+  const valid = year === undefined || /^\d{4}$/.test(year);
+  const edition = valid ? await findEdition(slug, year === undefined ? undefined : Number(year)) : null;
+  if (!edition || edition.event.template !== "EVENT") return new Response("Not found", { status: 404 });
+  const m = localize<Messages>(eventContent(edition).messages, "en");
   const name = m.meta.name;
   // Two colours as on the poster: "DSA" + "Talks", otherwise the first word + the rest.
   const space = name.indexOf(" ");
@@ -91,6 +93,8 @@ export default async function Image({ params }: { params: Promise<{ event: strin
     ),
     {
       ...size,
+      // The texts can change in the admin panel, so the image is not kept for long.
+      headers: { "Cache-Control": "public, max-age=3600" },
       fonts: [
         { name: "Poppins", data: black, weight: 900, style: "normal" },
         { name: "Poppins", data: bold, weight: 700, style: "normal" },

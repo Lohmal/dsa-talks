@@ -44,17 +44,20 @@ export async function loadEventCards(): Promise<EventCard[]> {
 }
 
 // Title, description and link preview text of an event page, from the year's own texts.
-// page: a sub-page's title and address under the event ("kurullar", "galeri").
+// page: a sub-page's title and address under the event ("kurullar", "album"). Every page of the
+// event shows the year's preview image (<event page>/og, lib/eventPreviewImage.tsx).
 export async function eventMetadata(slug: string, year?: string, page?: { title: string; path: string }): Promise<Metadata> {
   const { content, base } = await loadEventYear(slug, year);
   const en = localize<Messages>(content.messages, "en");
   const title = page ? `${page.title} | ${en.meta.name}` : `${en.meta.name} – ${en.meta.dateRange}`;
   const description = en.hero.intro;
+  const url = page ? `${base}/${page.path}` : base;
+  const image = { url: `${base}/og`, width: 1200, height: 630, alt: `${en.meta.name} – ${en.meta.dateRange}` };
   return {
     title,
     description,
-    alternates: { canonical: page ? `${base}/${page.path}` : base },
-    openGraph: { type: "website", siteName: en.meta.name, title, description, url: base },
-    twitter: { card: "summary_large_image", title, description },
+    alternates: { canonical: url },
+    openGraph: { type: "website", siteName: en.meta.name, title, description, url, images: [image] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
