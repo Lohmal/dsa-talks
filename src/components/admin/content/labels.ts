@@ -244,7 +244,7 @@ export const labels: Record<string, string> = {
   tba: "“Daha sonra duyurulacak” yazısı",
   notFoundTitle: "404 başlığı",
   notFoundText: "404 metni",
-  backHome: "“Ana sayfaya dön” bağlantısı",
+  backHome: "“Sayfaya dön” bağlantısı ({event} = etkinlik adı)",
   notAvailableYet: "“Yakında” yazısı",
   icon: "Simge",
 

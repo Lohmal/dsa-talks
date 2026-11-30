@@ -183,7 +183,7 @@
     "emailSent": "It will also be e-mailed to {email} within a few minutes.",
     "download": "Download certificate (PDF)",
     "certificateNo": "Certificate no.",
-    "backHome": "Back to the DSATalks website",
+    "backHome": "Back to the {event} page",
     "multiHint": "You can choose more than one.",
     "otherLabel": "Other topics",
     "otherPlaceholder": "Write any other topics you would like to see…"

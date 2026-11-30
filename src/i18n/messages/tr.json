@@ -183,7 +183,7 @@
     "emailSent": "Sertifikanız birkaç dakika içinde {email} adresine de e-postayla gönderilecek.",
     "download": "Sertifikayı indir (PDF)",
     "certificateNo": "Sertifika no.",
-    "backHome": "DSATalks web sitesine dön",
+    "backHome": "{event} sayfasına dön",
     "multiHint": "Birden fazla seçebilirsiniz.",
     "otherLabel": "Diğer konular",
     "otherPlaceholder": "Görmek istediğiniz başka konular varsa yazın…"

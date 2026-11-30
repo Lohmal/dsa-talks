@@ -51,7 +51,7 @@ export default function PublicShell({
 
       <footer className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-line bg-white px-4 py-6 text-center text-sm text-muted">
         <Link href={base} className="font-semibold text-ink hover:text-brand">
-          {m.survey.backHome}
+          {m.survey.backHome.replaceAll("{event}", m.meta.name)}
         </Link>
         <Link href="/kvkk" className="font-semibold text-muted hover:text-brand">
           {m.kvkk.link}
