@@ -36,7 +36,9 @@ ADMIN_EMAIL, ADMIN_PASSWORD
 SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, MAIL_FROM
 ```
 
-Admin girişi şifreden sonra e-postayla gelen 6 haneli kodu ister, bu yüzden SMTP ayarları çalışmalı.
+Panelde tek yönetici varken (ilk kurulum) giriş yalnızca şifreyle olur, kod istenmez. **İlk girişte hemen şifreyi
+değiştir:** bu aşamada şifreyi bilen herkes panele girebilir. İkinci yönetici eklendiği andan itibaren her giriş
+şifreden sonra e-postayla gelen 6 haneli kodu ister, bu yüzden SMTP ayarları çalışmalı.
 `admin@admin.com` hesabının kodu o adrese değil `ADMIN_EMAIL`'e (o boşsa ya da o da `admin@admin.com` ise `SMTP_USER` kutusuna) gider; bu hesapla
 girdikten sonra Yöneticiler sayfasından e-postasını gerçek bir adresle değiştir.
 
