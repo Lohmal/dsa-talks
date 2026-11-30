@@ -152,6 +152,7 @@ export const labels: Record<string, string> = {
   // Menu (the page names also title the pages)
   menu: "“Menü” düğmesi",
   closeMenu: "“Menüyü kapat” düğmesi",
+  more: "“Diğer” menüsü (sığmayan sayfalar)",
   language: "“Dil” etiketi",
   overview: "“Genel bakış” bağlantısı",
   conferenceTopics: "Konular ve Kapsam",

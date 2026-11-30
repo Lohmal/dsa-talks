@@ -1,6 +1,6 @@
 import type { Messages } from "@/confdsa/i18n/LanguageProvider";
 
-export type NavKey = Exclude<keyof Messages["nav"], "menu" | "closeMenu" | "overview">;
+export type NavKey = Exclude<keyof Messages["nav"], "menu" | "closeMenu" | "overview" | "more">;
 
 export type NavItem = {
   key: NavKey;

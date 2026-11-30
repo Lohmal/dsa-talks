@@ -6,15 +6,14 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { CalendarDays, Globe, Images, Info, Mail, MapPin, Mic, Users, X, type LucideIcon } from "lucide-react";
 import { LanguageSwitcher, Wordmark } from "./ui";
 import { useLanguage } from "@/i18n/LanguageProvider";
-import { hasAlbumItems } from "@/lib/album";
 
 export type SectionId = "about" | "speakers" | "program" | "committees" | "venue" | "album";
 
-// The menu of an event page; the album once it is published and has photos or videos.
+// The menu of an event page; the album as soon as it is published ("Yayında"), like a CONFDSA page.
 export function useSections(): SectionId[] {
   const { album } = useLanguage();
   const base: SectionId[] = ["about", "speakers", "program", "committees", "venue"];
-  return album.published && hasAlbumItems(album) ? [...base, "album"] : base;
+  return album.published ? [...base, "album"] : base;
 }
 
 // Sections of the event page are anchors (#id there, <event page>/#id elsewhere); the

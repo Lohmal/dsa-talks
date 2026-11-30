@@ -24,7 +24,6 @@ export const albumDefaults = (conference: boolean): Album => ({
 });
 
 export const albumItems = (album: Album) => album.sections.flatMap((section) => section.items);
-export const hasAlbumItems = (album: Album) => albumItems(album).some((item) => item.image || videoSource(item.video));
 
 export type VideoSource = { kind: "file"; src: string } | { kind: "embed"; embed: string; thumbnail: string | null };
 

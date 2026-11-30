@@ -65,7 +65,7 @@ export default function Header() {
           <Brand />
         </Link>
 
-        <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+        <nav aria-label="Main" className="hidden items-center gap-1 lg:flex">
           {sections.map((id) => (
             <Link
               key={id}
@@ -96,7 +96,7 @@ export default function Header() {
           aria-expanded={open}
           aria-haspopup="dialog"
           aria-label={m.nav.menu}
-          className="inline-flex items-center gap-2 rounded-full bg-ink py-2 pl-3 pr-4 text-sm font-semibold text-white md:hidden"
+          className="inline-flex items-center gap-2 rounded-full bg-ink py-2 pl-3 pr-4 text-sm font-semibold text-white lg:hidden"
         >
           <Menu className="size-5" />
           {m.nav.menu}
