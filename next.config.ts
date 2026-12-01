@@ -10,8 +10,6 @@ const nextConfig: NextConfig = {
       { source: "/", destination: "/current" },
       { source: `/:page(${conferencePaths.join("|")})/:rest*`, destination: "/current/:page/:rest*" },
       { source: "/etkinlikler", destination: "/current/etkinlikler" },
-      // The survey of a conference year uses the survey design of the event template.
-      { source: "/:year(\\d{4})/anket", destination: "/konferans-anketi/:year" },
     ];
   },
   // The photos and the poster moved from public/ to the uploads folder (src/lib/seedUploads.ts).

@@ -101,7 +101,7 @@ Sunucunun tarayıcısında `http://localhost:8080` adresini aç ve kontrol et:
 - [ ] `/admin` girişi oluyor. İlk admin kendiliğinden oluşur: `.env`'deki `ADMIN_EMAIL`/`ADMIN_PASSWORD` ile, bunlar boşsa
   `admin@admin.com` / `admin123` ile. Şifreden sonra e-postayla gelen 6 haneli kodu gir (`admin@admin.com` için kod
   `ADMIN_EMAIL`'e, o boşsa ya da `admin@admin.com` ise `SMTP_USER` kutusuna gelir). **Girdikten sonra Yöneticiler sayfasından şifreyi hemen değiştir.**
-- [ ] Anket Ayarları'ndan anketi açıp `/anket`'i deneme verisiyle doldur. Sertifika iniyor ve e-posta geliyor mu?
+- [ ] Anket Ayarları'ndan anketi açıp anket sayfasını (CONFDSA: `/anket`, DSATalks: `/etkinlikler/dsatalks/anket`) deneme verisiyle doldur. Sertifika iniyor ve e-posta geliyor mu?
   Sonra deneme yanıtını admin panelinden sil.
 
 Bitince terminalde **Ctrl + C** ile durdur.
@@ -598,7 +598,7 @@ bazında tutulmaya başladı. Geçişte veritabanının yapısı değişir; **ö
    - `https://confdsa.atu.edu.tr` → CONFDSA, menüde **Etkinlikler** → DSATalks
    - Admin panelinde en üstte **DSATalks 2026** seçili; **Yanıtlar**'da eski yanıtlar görünüyor
    - `/dogrula`'da daha önce verilmiş bir sertifika numarası doğrulanıyor
-   - Basılı QR kodlar (`/anket`) DSATalks 2026 anketini açıyor
+   - `/anket` CONFDSA anketini, `/etkinlikler/dsatalks/anket` DSATalks anketini açıyor
    - Eski `/kurullar` adresi DSATalks kurullarına yönleniyor
 
 ## 10. Yedekleme

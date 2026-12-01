@@ -62,12 +62,13 @@ export function eventContent(edition: Edition): EventContent {
   return withDefaults(eventDefaults(), edition.content);
 }
 
-// Where a year's survey is filled in. The QR codes printed for DSATalks 2026 point to /anket.
-export function surveyPath(edition: EditionWithEvent) {
-  if (edition.event.slug === "dsatalks" && edition.year === 2026) return "/anket";
-  return edition.event.template === "CONFERENCE"
-    ? `/${edition.year}/anket`
-    : `/etkinlikler/${edition.event.slug}/${edition.year}/anket`;
+// Where a year's survey is filled in: /anket for the conference, /etkinlikler/<event>/anket for an
+// event (with the year for its earlier years). Earlier conference years have no survey address
+// (null); their responses stay in the admin panel.
+export function surveyPath(edition: EditionWithEvent): string | null {
+  const current = edition.year === edition.event.currentYear;
+  if (edition.event.template === "CONFERENCE") return current ? "/anket" : null;
+  return current ? `/etkinlikler/${edition.event.slug}/anket` : `/etkinlikler/${edition.event.slug}/${edition.year}/anket`;
 }
 
 // The public page of a year.
