@@ -186,7 +186,15 @@
     "backHome": "Back to the {event} page",
     "multiHint": "You can choose more than one.",
     "otherLabel": "Other topics",
-    "otherPlaceholder": "Write any other topics you would like to see…"
+    "otherPlaceholder": "Write any other topics you would like to see…",
+    "noCertificate": {
+      "intro": "Your feedback helps us improve the event. Thank you in advance for completing the survey.",
+      "nameHint": "Enter your first name and surname.",
+      "emailHint": "So we can tell your response apart; not used for anything else.",
+      "privacy": "Your details are used only to evaluate the event.",
+      "submit": "Submit",
+      "successText": "Your answers have been saved. Thank you for taking part and for your feedback."
+    }
   },
   "verify": {
     "metaTitle": "Certificate Verification",

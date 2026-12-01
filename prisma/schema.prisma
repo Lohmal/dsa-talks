@@ -110,6 +110,9 @@ model Edition {
   venueEn         String
   certificateDate String // date line on EVENT mode certificates, e.g. "4–5 November 2026"
   certificateLogo String? // second logo on the certificate (an image address); empty: the event default
+  // Whether answering the survey gives a certificate (unset: yes). While off, responses are kept with
+  // emailStatus "held": no certificate, no e-mail, until the admin hands them out.
+  certificates    Boolean?
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
@@ -183,7 +186,7 @@ model Response {
   certificateNo    String     @unique
   certificateToken String     @unique
   certificateDate  String // date line printed on the certificate
-  emailStatus      String     @default("pending") // pending | sending | sent | failed (queue: src/lib/mailQueue.ts)
+  emailStatus      String     @default("pending") // pending | sending | sent | failed | held (no certificate; queue: src/lib/mailQueue.ts)
   emailAttempts    Int?
   emailNextAt      DateTime? // a pending mail is not sent before this time (retry back-off)
   emailError       String?

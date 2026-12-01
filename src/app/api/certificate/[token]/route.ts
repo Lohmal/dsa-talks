@@ -6,7 +6,9 @@ import { certificateFileName, renderCertificatePdf, renderCertificatePng } from 
 // The token is the unguessable secret given to the participant (and visible to admins).
 export async function GET(request: Request, { params }: RouteContext<"/api/certificate/[token]">) {
   const { token } = await params;
-  const response = token.length >= 20 ? await db.response.findUnique({ where: { certificateToken: token } }) : null;
+  const found = token.length >= 20 ? await db.response.findUnique({ where: { certificateToken: token } }) : null;
+  // Held back while certificates were off: not issued (yet).
+  const response = found?.emailStatus === "held" ? null : found;
   if (!response) return new Response("Not found", { status: 404 });
 
   const url = new URL(request.url);

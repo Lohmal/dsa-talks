@@ -24,6 +24,17 @@ export async function queueCertificateMail(responseId: string) {
   kick();
 }
 
+// Hands out the certificates held back while certificates were off for a year: they get
+// queued like new ones. Returns how many.
+export async function releaseHeldCertificates(editionId: string) {
+  const { count } = await db.response.updateMany({
+    where: { editionId, emailStatus: "held" },
+    data: { emailStatus: "pending", emailAttempts: 0, emailNextAt: null, emailError: null },
+  });
+  kick();
+  return count;
+}
+
 // Puts every failed certificate mail of a year back in the queue; returns how many.
 export async function requeueFailedMails(editionId: string) {
   const { count } = await db.response.updateMany({

@@ -186,7 +186,15 @@
     "backHome": "{event} sayfasına dön",
     "multiHint": "Birden fazla seçebilirsiniz.",
     "otherLabel": "Diğer konular",
-    "otherPlaceholder": "Görmek istediğiniz başka konular varsa yazın…"
+    "otherPlaceholder": "Görmek istediğiniz başka konular varsa yazın…",
+    "noCertificate": {
+      "intro": "Görüşleriniz etkinliği geliştirmemize yardımcı olur. Anketi doldurduğunuz için şimdiden teşekkür ederiz.",
+      "nameHint": "Adınızı ve soyadınızı yazın.",
+      "emailHint": "Yanıtınızı tanımamız için; başka bir amaçla kullanılmaz.",
+      "privacy": "Bilgileriniz yalnızca etkinliğin değerlendirilmesi için kullanılır.",
+      "submit": "Gönder",
+      "successText": "Yanıtlarınız kaydedildi. Katılımınız ve görüşleriniz için teşekkür ederiz."
+    }
   },
   "verify": {
     "metaTitle": "Sertifika Doğrulama",

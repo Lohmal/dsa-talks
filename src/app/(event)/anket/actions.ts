@@ -7,6 +7,7 @@ import { getEdition } from "@/lib/editions";
 import { formatDate } from "@/lib/time";
 import { newCertificateNo, newCertificateToken } from "@/lib/certificates";
 import { queueCertificateMail } from "@/lib/mailQueue";
+import { certificatesOn } from "@/lib/editions";
 import { sessionTalks } from "@/lib/talks";
 import type { SubmitResult } from "@/components/survey/types";
 
@@ -108,6 +109,8 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
       locale,
       certificateDate: session ? formatDate(session.startsAt, "en") : settings.certificateDate,
       certificateToken: newCertificateToken(),
+      // Certificates switched off: kept back (no certificate, no mail) until the admin hands them out.
+      ...(!certificatesOn(settings) && { emailStatus: "held" }),
     };
 
     let response = null;
@@ -121,11 +124,16 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
     }
     if (!response) throw new Error("Could not allocate a certificate number");
 
+    if (response.emailStatus === "held") {
+      return { status: "success", certificate: false, name: response.name, email: response.email, certificateNo: "", token: "" };
+    }
+
     // 4. Queue the certificate e-mail (sent in the background, retried on failure).
     await queueCertificateMail(response.id).catch((error) => console.error("[survey] could not queue the mail:", error));
 
     return {
       status: "success",
+      certificate: true,
       name: response.name,
       email: response.email,
       certificateNo: response.certificateNo,

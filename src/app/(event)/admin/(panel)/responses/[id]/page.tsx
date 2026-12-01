@@ -48,14 +48,17 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
         title={response.name}
         description={avg === null ? "Puanlı soru yanıtı yok." : `Ortalama puan: ${avg.toFixed(2)} / 5`}
         actions={
-          <>
-            <DownloadButton href={`${certificate}?download=1`} fileName={`Certificate-${response.certificateNo}.pdf`}>
-              Sertifikayı indir (PDF)
-            </DownloadButton>
-            <a href={`${certificate}?format=png`} target="_blank" className={buttonClass("outline")}>
-              <ExternalLink className="size-4" /> PNG olarak aç
-            </a>
-          </>
+          // No certificate while it is held back (certificates were off when this person answered).
+          response.emailStatus !== "held" && (
+            <>
+              <DownloadButton href={`${certificate}?download=1`} fileName={`Certificate-${response.certificateNo}.pdf`}>
+                Sertifikayı indir (PDF)
+              </DownloadButton>
+              <a href={`${certificate}?format=png`} target="_blank" className={buttonClass("outline")}>
+                <ExternalLink className="size-4" /> PNG olarak aç
+              </a>
+            </>
+          )
         }
       />
 
@@ -130,6 +133,8 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
                 <Badge tone="red">Gönderilemedi</Badge>
               ) : response.emailStatus === "sending" ? (
                 <Badge tone="amber">Gönderiliyor</Badge>
+              ) : response.emailStatus === "held" ? (
+                <Badge>Sertifika verilmedi</Badge>
               ) : (
                 <Badge tone="amber">Sırada</Badge>
               )}
@@ -140,11 +145,18 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
                 Yeniden deneme: {formatDateTime(response.emailNextAt)} ({response.emailAttempts ?? 0}. deneme başarısız oldu)
               </p>
             )}
+            {response.emailStatus === "held" && (
+              <p className="mt-2 text-xs text-muted">Bu kişi anketi sertifika kapalıyken doldurdu; sertifikası yok.</p>
+            )}
             {response.emailError && <p className="mt-3 wrap-break-word text-xs text-brand">{response.emailError}</p>}
             <ActionForm action={resendCertificate} className="mt-4">
               <input type="hidden" name="id" value={response.id} />
-              <SubmitButton tone="navy" className="w-full">
-                <Mail className="size-4" /> Sertifikayı tekrar gönder
+              <SubmitButton
+                tone="navy"
+                className="w-full"
+                confirm={response.emailStatus === "held" ? "Bu kişiye sertifika verilip e-postayla gönderilsin mi?" : undefined}
+              >
+                <Mail className="size-4" /> {response.emailStatus === "held" ? "Sertifika ver ve gönder" : "Sertifikayı tekrar gönder"}
               </SubmitButton>
             </ActionForm>
           </Card>

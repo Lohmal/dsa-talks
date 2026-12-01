@@ -24,15 +24,17 @@ const mailBadge = {
   failed: <Badge tone="red">Başarısız</Badge>,
   sending: <Badge tone="amber">Gönderiliyor</Badge>,
   pending: <Badge tone="amber">Sırada</Badge>,
+  held: <Badge>Sertifika verilmedi</Badge>,
 } as Record<string, React.ReactNode>;
 
 // "pending" also covers the one being sent right now.
-const mailFilters: Record<string, string[]> = { pending: ["pending", "sending"], failed: ["failed"], sent: ["sent"] };
+const mailFilters: Record<string, string[]> = { pending: ["pending", "sending"], failed: ["failed"], sent: ["sent"], held: ["held"] };
 const mailOptions = [
   { value: "all", label: "Tüm e-postalar" },
   { value: "pending", label: "Sırada" },
   { value: "failed", label: "Başarısız" },
   { value: "sent", label: "Gönderildi" },
+  { value: "held", label: "Sertifika verilmedi" },
 ];
 
 export default async function ResponsesPage({ searchParams }: PageProps<"/admin/responses">) {

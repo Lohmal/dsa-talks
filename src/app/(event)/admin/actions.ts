@@ -12,7 +12,7 @@ import { ADMIN_EDITION_COOKIE, adminEdition, conferenceContent, eventContent, ge
 import { seedQuestions } from "@/lib/bootstrap";
 import { eventDefaults } from "@/content/event";
 import { fromIstanbul } from "@/lib/time";
-import { queueCertificateMail, requeueFailedMails } from "@/lib/mailQueue";
+import { queueCertificateMail, releaseHeldCertificates, requeueFailedMails } from "@/lib/mailQueue";
 import type { ActionState } from "@/components/admin/forms";
 
 // Every action re-checks the admin session first; the forms live in src/app/(event)/admin/(panel).
@@ -46,6 +46,19 @@ export async function setSurveyOpen(_: ActionState, formData: FormData) {
   const isOpen = formData.get("open") === "1";
   await db.edition.update({ where: { id: edition.id }, data: { isOpen } });
   return ok(isOpen ? "Anket açıldı; yanıt alınıyor." : "Anket kapatıldı; artık yanıt alınmıyor.");
+}
+
+// Certificates on or off for the chosen year. Switching on can hand out the certificates of
+// those who answered while they were off (send=1); otherwise they stay without one.
+export async function setCertificates(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const edition = await adminEdition();
+  const on = formData.get("on") === "1";
+  await db.edition.update({ where: { id: edition.id }, data: { certificates: on } });
+  if (!on) return ok("Sertifika kapatıldı; bundan sonra anketi dolduranlar sertifika almaz.");
+  if (formData.get("send") !== "1") return ok("Sertifika açıldı; bundan sonra anketi dolduranlar sertifika alır.");
+  const count = await releaseHeldCertificates(edition.id);
+  return ok(`Sertifika açıldı; sertifikasız kalan ${count} kişinin sertifikası sırayla gönderiliyor.`);
 }
 
 export async function setMode(_: ActionState, formData: FormData) {

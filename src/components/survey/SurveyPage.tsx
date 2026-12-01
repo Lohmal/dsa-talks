@@ -3,7 +3,7 @@ import EventFrame from "@/components/EventFrame";
 import SurveyView from "@/components/survey/SurveyView";
 import type { SurveyProps } from "@/components/survey/types";
 import { eventDefaults } from "@/content/event";
-import { editionPath, eventContent, type EditionWithEvent } from "@/lib/editions";
+import { certificatesOn, editionPath, eventContent, type EditionWithEvent } from "@/lib/editions";
 import { getQuestions, getSurveyState } from "@/lib/survey";
 import { formatRange } from "@/lib/time";
 import { sessionTalks, speakerNames, type TalkData } from "@/lib/talks";
@@ -65,8 +65,13 @@ export default async function SurveyPage({ edition }: { edition: EditionWithEven
   }
 
   const { content, base } = frameOf(edition);
+  // Certificates off for this year: the texts that promise one give way to their plain versions.
+  const messages = content.messages as { survey: Record<string, unknown> & { noCertificate: Record<string, unknown> } };
+  const shown = certificatesOn(edition)
+    ? content
+    : { ...content, messages: { ...messages, survey: { ...messages.survey, ...messages.survey.noCertificate } } };
   return (
-    <EventFrame content={content} base={base}>
+    <EventFrame content={shown as typeof content} base={base}>
       <SurveyView {...props} />
     </EventFrame>
   );

@@ -1,11 +1,11 @@
-import { CalendarPlus, Pencil, Power, Trash2 } from "lucide-react";
+import { Award, CalendarPlus, Pencil, Power, Trash2 } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
 import type { SurveySession } from "@prisma/client";
 import { sessionTalks } from "@/lib/talks";
 import SessionForm from "@/components/admin/SessionForm";
 import FileField from "@/components/admin/FileField";
 import { db } from "@/lib/db";
-import { adminEdition, conferenceContent, eventContent, type EditionWithEvent } from "@/lib/editions";
+import { adminEdition, certificatesOn, conferenceContent, eventContent, type EditionWithEvent } from "@/lib/editions";
 import { localize } from "@/lib/bilingual";
 import { displayName } from "@/confdsa/data/committees";
 import { formatRange, toIstanbulParts, windowStatus } from "@/lib/time";
@@ -17,6 +17,7 @@ import {
   createSession,
   deleteSession,
   saveEventInfo,
+  setCertificates,
   setMode,
   setSurveyOpen,
   updateSession,
@@ -53,10 +54,12 @@ function editable(session: SurveySession) {
 export default async function SettingsPage() {
   await requireAdmin();
   const settings = await adminEdition();
-  const [sessions, counts] = await Promise.all([
+  const [sessions, counts, held] = await Promise.all([
     db.surveySession.findMany({ where: { editionId: settings.id }, orderBy: { startsAt: "asc" } }),
     db.response.groupBy({ by: ["sessionId"], where: { editionId: settings.id }, _count: { _all: true } }),
+    db.response.count({ where: { editionId: settings.id, emailStatus: "held" } }),
   ]);
+  const certificates = certificatesOn(settings);
   const suggested = suggestions(settings);
   const responsesOf = (id: string) => counts.find((c) => c.sessionId === id)?._count._all ?? 0;
 
@@ -108,6 +111,66 @@ export default async function SettingsPage() {
                 {settings.isOpen ? "Kaydı kapat" : "Kaydı aç"}
               </SubmitButton>
             </ActionForm>
+          </div>
+        </Card>
+
+<Card
+          title="Sertifika"
+          description="Kapalıyken anket yanıt toplamaya devam eder ama sertifika verilmez, e-posta gönderilmez; anket sayfasında da sertifikadan söz edilmez."
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <span className={`grid size-12 place-items-center rounded-2xl ${certificates ? "bg-emerald-50 text-emerald-600" : "bg-brand/10 text-brand"}`}>
+                <Award className="size-6" />
+              </span>
+              <div>
+                <p className="text-lg font-extrabold text-ink">{certificates ? "Sertifika veriliyor" : "Sertifika verilmiyor"}</p>
+                <p className="text-sm text-muted">
+                  {certificates
+                    ? "Anketi dolduran herkes sertifikasını hemen indirir ve e-postayla alır."
+                    : held
+                      ? `Kapalıyken ${held} kişi anketi doldurdu; sertifikaları yok.`
+                      : "Anketi dolduranlar sertifika almıyor."}
+                </p>
+              </div>
+            </div>
+            {certificates ? (
+              <ActionForm action={setCertificates}>
+                <input type="hidden" name="on" value="0" />
+                <SubmitButton
+                  tone="danger"
+                  confirm="Sertifika kapatılsın mı? Bundan sonra anketi dolduranlar sertifika alamaz ve e-posta gönderilmez. Yanıtları yine kaydedilir; sertifikayı yeniden açtığınızda onlara da gönderip göndermemeyi seçebilirsiniz."
+                >
+                  Sertifikayı kapat
+                </SubmitButton>
+              </ActionForm>
+            ) : held ? (
+              <div className="flex flex-wrap gap-2">
+                <ActionForm action={setCertificates}>
+                  <input type="hidden" name="on" value="1" />
+                  <input type="hidden" name="send" value="1" />
+                  <SubmitButton
+                    confirm={`Sertifika açılsın ve kapalıyken anketi dolduran ${held} kişinin sertifikası e-postayla gönderilsin mi?`}
+                  >
+                    Aç ve {held} kişiye de gönder
+                  </SubmitButton>
+                </ActionForm>
+                <ActionForm action={setCertificates}>
+                  <input type="hidden" name="on" value="1" />
+                  <SubmitButton
+                    tone="outline"
+                    confirm={`Sertifika açılsın mı? Kapalıyken anketi dolduran ${held} kişi sertifikasız kalır; sonradan Yanıtlar sayfasından tek tek verebilirsiniz.`}
+                  >
+                    Aç, yalnızca yeni dolduranlar
+                  </SubmitButton>
+                </ActionForm>
+              </div>
+            ) : (
+              <ActionForm action={setCertificates}>
+                <input type="hidden" name="on" value="1" />
+                <SubmitButton confirm="Sertifika açılsın mı? Bundan sonra anketi dolduranlar sertifika alır.">Sertifikayı aç</SubmitButton>
+              </ActionForm>
+            )}
           </div>
         </Card>
 

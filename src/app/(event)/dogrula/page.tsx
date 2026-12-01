@@ -28,6 +28,7 @@ export default async function VerifyPage({ searchParams }: PageProps<"/dogrula">
         editionId: true,
         name: true,
         certificateNo: true,
+        emailStatus: true,
         certificateDate: true,
         createdAt: true,
         talks: true,
@@ -36,7 +37,8 @@ export default async function VerifyPage({ searchParams }: PageProps<"/dogrula">
         talkTitleEn: true,
       },
     });
-    if (response) {
+    // Held back while certificates were off: not issued, so not valid.
+    if (response && response.emailStatus !== "held") {
       const edition = await getEdition(response.editionId);
       certificate = {
         event: edition ? `${edition.eventName || edition.event.name} ${edition.year}` : "",

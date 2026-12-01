@@ -297,6 +297,19 @@ function Success({ result }: { result: Extract<SubmitResult, { status: "success"
   const { m } = useLanguage();
   const base = `/api/certificate/${result.token}`;
 
+  // Certificates are off for this year: only the thanks.
+  if (!result.certificate) {
+    return (
+      <Card className="text-center">
+        <span className="mx-auto grid size-16 place-items-center rounded-full bg-emerald-50 text-emerald-600">
+          <CheckCircle2 className="size-8" />
+        </span>
+        <h2 className="mt-6 text-3xl font-extrabold text-ink">{m.survey.successTitle}</h2>
+        <p className="mt-3 text-muted">{m.survey.successText}</p>
+      </Card>
+    );
+  }
+
   return (
     <Card className="text-center">
       <span className="mx-auto grid size-16 place-items-center rounded-full bg-emerald-50 text-emerald-600">

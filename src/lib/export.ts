@@ -47,7 +47,7 @@ export async function buildResponsesWorkbook(editionId: string, scope: string) {
     })),
   ];
 
-  const statusText: Record<string, string> = { sent: "Gönderildi", failed: "Başarısız", pending: "Sırada", sending: "Gönderiliyor" };
+  const statusText: Record<string, string> = { sent: "Gönderildi", failed: "Başarısız", pending: "Sırada", sending: "Gönderiliyor", held: "Sertifika verilmedi" };
   for (const r of responses) {
     const average = responseAverage(r);
     const row: Record<string, string | number | null> = {

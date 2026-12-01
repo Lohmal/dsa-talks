@@ -37,6 +37,7 @@ export type SurveyProps =
 export type SubmitResult =
   | {
       status: "success";
+      certificate: boolean; // false: certificates are off for this year (no download, no mail)
       name: string;
       email: string;
       certificateNo: string;

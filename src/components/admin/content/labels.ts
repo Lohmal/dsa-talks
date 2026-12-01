@@ -61,6 +61,7 @@ export const labels: Record<string, string> = {
   closing: "Kapanış",
   kvkkUrl: "KVKK sayfası (üniversite)",
   kvkkNoticeUrl: "Üniversitenin genel aydınlatma metni (PDF)",
+  noCertificate: "Sertifika kapalıyken (Anket Ayarları) bu yazılar kullanılır",
   infoPages: "Bilgi sayfaları (Kayıt, Ücret, Konaklama, …)",
   sections: "Bölümler",
   fees: "Ücret tablosu",

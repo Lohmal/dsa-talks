@@ -71,6 +71,9 @@ export function surveyPath(edition: EditionWithEvent): string | null {
   return current ? `/etkinlikler/${edition.event.slug}/anket` : `/etkinlikler/${edition.event.slug}/${edition.year}/anket`;
 }
 
+// Whether answering this year's survey gives a certificate (on unless switched off).
+export const certificatesOn = (edition: { certificates: boolean | null }) => edition.certificates !== false;
+
 // The public page of a year.
 export function editionPath(edition: EditionWithEvent) {
   const current = edition.year === edition.event.currentYear;

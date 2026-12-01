@@ -67,6 +67,8 @@ videos up to 4 GB, downloadable as the original); a video can also be a YouTube 
 - **Survey**: `/anket` for CONFDSA (its current year; off by default), `/etkinlikler/<event>/anket` for an event
   (its current year) and `/etkinlikler/<event>/<year>/anket` for an earlier year. TR/EN; after submitting, the participant downloads the certificate
   (PDF, English) and receives it by e-mail. The QR code of a year is under *QR Kod*.
+  *Anket Ayarları → Sertifika* switches certificates off for a year: answers are still saved (e-mail status
+  `held`), without certificate, e-mail or a valid number on `/dogrula`; switching back on can send them all.
   - **Toplantı bazında** – open until closed, one response per e-mail per year;
   - **Konuşmacı bazında** – open only inside the time windows (Türkiye time, UTC+3), one response per e-mail per
     window; a form opened in a window can still be sent 15 minutes after it ends.

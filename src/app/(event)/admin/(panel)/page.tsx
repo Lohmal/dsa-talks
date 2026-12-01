@@ -33,6 +33,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
   const sent = responses.filter((r) => r.emailStatus === "sent").length;
   const failed = responses.filter((r) => r.emailStatus === "failed").length;
   const queued = responses.filter((r) => r.emailStatus === "pending" || r.emailStatus === "sending").length;
+  const held = responses.filter((r) => r.emailStatus === "held").length;
   const lastDay = countSince(responses, 24);
   const exportHref = `/admin/export${scope === "all" ? "" : `?scope=${scope}`}`;
 
@@ -71,7 +72,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
           icon={Mail}
           label="Gönderilen sertifika"
           value={`${sent}`}
-          note={[queued && `${queued} sırada`, failed ? `${failed} başarısız` : "Başarısız gönderim yok"].filter(Boolean).join(" · ")}
+          note={[queued && `${queued} sırada`, failed ? `${failed} başarısız` : "Başarısız gönderim yok", held && `${held} sertifikasız`].filter(Boolean).join(" · ")}
         />
         <Kpi
           icon={CircleDot}
