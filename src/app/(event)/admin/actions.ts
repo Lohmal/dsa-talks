@@ -416,6 +416,29 @@ export async function createEvent(_: ActionState, formData: FormData) {
   const content = eventDefaults();
   const messages = content.messages as Record<string, Record<string, unknown>>;
   messages.meta = { ...messages.meta, name: { tr: name, en: name } };
+  // A survey-only event is usually a course: its survey reads as a course evaluation.
+  if (surveyOnly) {
+    const survey = messages.survey as Record<string, unknown> & { noCertificate: Record<string, unknown> };
+    messages.survey = {
+      ...survey,
+      title: { tr: "DERS DEĞERLENDİRME ANKETİ", en: "COURSE EVALUATION SURVEY" },
+      intro: {
+        tr: "Dersi değerlendirin; katılım sertifikanız hemen hazırlansın ve e-posta adresinize gönderilsin.",
+        en: "Evaluate the course; your certificate of participation is prepared at once and sent to your e-mail address.",
+      },
+      noCertificate: {
+        ...survey.noCertificate,
+        intro: {
+          tr: "Görüşleriniz dersi geliştirmemize yardımcı olur. Anketi doldurduğunuz için şimdiden teşekkür ederiz.",
+          en: "Your feedback helps us improve the course. Thank you in advance for completing the survey.",
+        },
+        privacy: {
+          tr: "Bilgileriniz yalnızca dersin değerlendirilmesi için kullanılır.",
+          en: "Your details are used only to evaluate the course.",
+        },
+      },
+    };
+  }
   const last = await db.event.findFirst({ orderBy: { order: "desc" }, select: { order: true } });
   const event = await db.event.create({
     data: { slug, name, template: "EVENT", certificatePrefix: prefix, currentYear: year, order: (last?.order ?? 0) + 1, surveyOnly },

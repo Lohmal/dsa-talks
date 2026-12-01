@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import SurveyPage from "@/components/survey/SurveyPage";
-import { findEdition } from "@/lib/editions";
+import { findEdition, surveyTitle } from "@/lib/editions";
 
-export const metadata: Metadata = {
-  title: "Etkinlik Memnuniyet Anketi – Event Satisfaction Survey",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata({ params }: PageProps<"/etkinlikler/[event]/anket">): Promise<Metadata> {
+  const p = await params;
+  const edition = await findEdition(p.event);
+  return { title: edition ? surveyTitle(edition) : "Anket", robots: { index: false, follow: false } };
+}
 
 // /etkinlikler/<event>/anket: the survey of the event's current year (QR code on the admin panel).
 export default async function Page({ params }: PageProps<"/etkinlikler/[event]/anket">) {

@@ -71,6 +71,18 @@ export function surveyPath(edition: EditionWithEvent): string | null {
   return current ? `/etkinlikler/${edition.event.slug}/anket` : `/etkinlikler/${edition.event.slug}/${edition.year}/anket`;
 }
 
+// The browser tab title of an event survey, from its own (upper-case) title in both languages.
+export function surveyTitle(edition: EditionWithEvent) {
+  const survey = (eventContent(edition).messages as { survey: { title: { tr: string; en: string } } }).survey.title;
+  const words = (text: string, locale: string) =>
+    text
+      .toLocaleLowerCase(locale)
+      .split(" ")
+      .map((word) => word.charAt(0).toLocaleUpperCase(locale) + word.slice(1))
+      .join(" ");
+  return `${words(survey.tr, "tr")} – ${words(survey.en, "en")} | ${edition.event.name}`;
+}
+
 // Whether answering this year's survey gives a certificate (on unless switched off).
 export const certificatesOn = (edition: { certificates: boolean | null }) => edition.certificates !== false;
 
