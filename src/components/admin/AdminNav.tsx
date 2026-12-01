@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  BarChart3,
   CalendarRange,
   ExternalLink,
   FilePenLine,
@@ -42,6 +43,7 @@ const groups = [
     title: "Genel",
     items: [
       { href: "/admin/events", label: "Etkinlikler ve Yıllar", icon: CalendarRange },
+      { href: "/admin/courses", label: "Ders Karşılaştırma", icon: BarChart3 },
       { href: "/admin/users", label: "Yöneticiler", icon: Users },
     ],
   },

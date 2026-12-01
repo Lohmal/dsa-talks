@@ -38,6 +38,12 @@ export async function selectEdition(id: string) {
   revalidatePath("/admin", "layout");
 }
 
+// Chooses a year in the panel and opens its overview (from the course comparison).
+export async function openOverview(_: ActionState, formData: FormData): Promise<ActionState> {
+  await selectEdition(text(formData, "id"));
+  redirect("/admin");
+}
+
 // ── Survey switch, mode and event details ────────────────────────────────────────────
 
 export async function setSurveyOpen(_: ActionState, formData: FormData) {
