@@ -185,6 +185,26 @@ export default async function EventsPage() {
             <input type="checkbox" name="surveyOnly" className="size-4 accent-brand" />
             Yalnızca anket (ders anketi gibi; sitede görünmesin)
           </label>
+          <fieldset className="space-y-3 rounded-2xl p-4 ring-1 ring-line">
+            <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-muted">Katılımcılar</legend>
+            <Field
+              label="Kabul edilen e-posta uzantıları"
+              hint="Boş bırakılırsa her adres kabul edilir. Birden fazlasını virgülle ayırın, örn. ogr.atu.edu.tr, atu.edu.tr"
+            >
+              <input name="emailDomains" placeholder="ogr.atu.edu.tr, atu.edu.tr" className={inputClass} />
+            </Field>
+            <label className="flex items-start gap-3 rounded-xl px-3 py-3 text-sm ring-1 ring-line">
+              <input type="checkbox" name="anonymous" className="mt-0.5 size-4 accent-brand" />
+              <span>
+                <span className="block font-bold text-ink">Anonim anket</span>
+                <span className="block text-muted">
+                  Ad soyad sorulmaz; e-posta geri çözülemeyecek biçimde saklanır, kimin hangi yanıtı verdiği görünmez.
+                  Sertifika verilemez.
+                </span>
+              </span>
+            </label>
+            <p className="text-xs text-muted">Bu ayarlar ilk yıl için geçerlidir; sonra Anket Ayarları → Katılımcılar’dan değiştirilebilir.</p>
+          </fieldset>
           <SubmitButton>
             <Plus className="size-4" /> Etkinliği oluştur
           </SubmitButton>

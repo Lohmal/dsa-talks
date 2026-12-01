@@ -63,21 +63,25 @@ export async function setCertificates(_: ActionState, formData: FormData) {
 }
 
 // Who may answer the chosen year's survey: anonymously or not, and from which e-mail domains.
-export async function setParticipants(_: ActionState, formData: FormData) {
-  await requireAdmin();
-  const edition = await adminEdition();
+// The participant fields of a form ("emailDomains", "anonymous") as the fields of a year, or the
+// error to show. An anonymous survey keeps no address to send a certificate to.
+function participantsOf(formData: FormData): { error: string } | { data: { anonymous: boolean; emailDomains: string; certificates?: false } } {
   const anonymous = formData.get("anonymous") === "on";
   const domains = text(formData, "emailDomains")
     .split(/[\s,;]+/)
     .map((domain) => domain.trim().replace(/^@/, "").toLowerCase())
     .filter(Boolean);
   const bad = domains.find((domain) => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain));
-  if (bad) return fail(`“${bad}” bir e-posta uzantısı değil (örnek: ogr.atu.edu.tr).`);
-  await db.edition.update({
-    where: { id: edition.id },
-    // An anonymous survey keeps no address to send a certificate to.
-    data: { anonymous, emailDomains: domains.join(", "), ...(anonymous && { certificates: false }) },
-  });
+  if (bad) return { error: `“${bad}” bir e-posta uzantısı değil (örnek: ogr.atu.edu.tr).` };
+  return { data: { anonymous, emailDomains: domains.join(", "), ...(anonymous && { certificates: false as const }) } };
+}
+
+export async function setParticipants(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const edition = await adminEdition();
+  const participants = participantsOf(formData);
+  if ("error" in participants) return fail(participants.error);
+  await db.edition.update({ where: { id: edition.id }, data: participants.data });
   return ok("Katılımcı ayarları kaydedildi.");
 }
 
@@ -430,6 +434,8 @@ export async function createEvent(_: ActionState, formData: FormData) {
   if (!parsed.success) return fail(firstError(parsed.error));
   const { name, slug, prefix, year } = parsed.data;
   const surveyOnly = formData.get("surveyOnly") === "on";
+  const participants = participantsOf(formData);
+  if ("error" in participants) return fail(participants.error);
   if (slug === "confdsa" || (await db.event.findUnique({ where: { slug } }))) return fail("Bu kısa adla bir etkinlik zaten var.");
 
   // Starts from the texts of the event template with its own name and no speakers yet.
@@ -470,6 +476,7 @@ export async function createEvent(_: ActionState, formData: FormData) {
       content: JSON.parse(JSON.stringify({ ...content, messages, speakers: [] })),
       // A course survey usually gives no certificate; it can be switched on in Anket Ayarları.
       ...(surveyOnly && { certificates: false }),
+      ...participants.data,
       eventName: name,
       speakersText: "",
       eventDateTr: "",
@@ -526,7 +533,16 @@ export async function createEdition(_: ActionState, formData: FormData) {
       }
     : { eventName: source.event.name, speakersText: "", eventDateTr: "", eventDateEn: "", venueTr: "", venueEn: "", certificateDate: "" };
   const edition = await db.edition.create({
-    data: { eventId: source.eventId, year: year.data, content: JSON.parse(JSON.stringify(content)), ...survey },
+    data: {
+      eventId: source.eventId,
+      year: year.data,
+      content: JSON.parse(JSON.stringify(content)),
+      ...survey,
+      // Who may answer stays the same from year to year (e.g. a course: anonymous, university addresses only).
+      anonymous: source.anonymous,
+      emailDomains: source.emailDomains,
+      certificates: source.certificates,
+    },
   });
 
   if (copy("questions")) {
