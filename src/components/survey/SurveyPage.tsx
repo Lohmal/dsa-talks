@@ -15,7 +15,9 @@ const toSurveyTalks = (talks: TalkData[]) =>
 // The texts around the survey: an event year brings its own; a conference year borrows the
 // event template's survey texts with its own name.
 function frameOf(edition: EditionWithEvent) {
-  if (edition.event.template === "EVENT") return { content: eventContent(edition), base: editionPath(edition) };
+  if (edition.event.template === "EVENT") {
+    return { content: eventContent(edition), base: edition.event.surveyOnly ? "/" : editionPath(edition) };
+  }
   const content = eventDefaults();
   const name = { tr: edition.eventName, en: edition.eventName };
   const messages = content.messages as { meta: Record<string, unknown> };

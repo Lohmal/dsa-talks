@@ -89,6 +89,9 @@ model Event {
   certificatePrefix String // certificate numbers: <prefix>-<year>-XXXXXX
   currentYear       Int // the year shown at the address of the event
   order             Int      @default(0)
+  // Only its survey is used (e.g. a course survey): not listed on /etkinlikler, no public page;
+  // the survey stays at /etkinlikler/<slug>/anket. Unset: a normal event.
+  surveyOnly        Boolean?
   createdAt         DateTime @default(now())
 }
 

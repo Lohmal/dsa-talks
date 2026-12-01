@@ -23,7 +23,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
         current={{
           id: edition.id,
           label: `${edition.event.name} ${edition.year}`,
-          siteHref: editionPath(edition),
+          siteHref: edition.event.surveyOnly ? null : editionPath(edition),
           surveyHref: surveyPath(edition),
         }}
       />

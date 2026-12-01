@@ -17,7 +17,7 @@ const fonts = join(process.cwd(), "src/assets/fonts");
 export async function eventPreviewImage(slug: string, year?: string) {
   const valid = year === undefined || /^\d{4}$/.test(year);
   const edition = valid ? await findEdition(slug, year === undefined ? undefined : Number(year)) : null;
-  if (!edition || edition.event.template !== "EVENT") return new Response("Not found", { status: 404 });
+  if (!edition || edition.event.template !== "EVENT" || edition.event.surveyOnly) return new Response("Not found", { status: 404 });
   const m = localize<Messages>(eventContent(edition).messages, "en");
   const name = m.meta.name;
   // Two colours as on the poster: "DSA" + "Talks", otherwise the first word + the rest.

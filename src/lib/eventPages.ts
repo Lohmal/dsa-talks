@@ -13,7 +13,8 @@ export const loadEventYear = cache(async (slug: string, year?: string) => {
   await connection();
   if (year !== undefined && !/^\d{4}$/.test(year)) notFound();
   const edition = await findEdition(slug, year === undefined ? undefined : Number(year));
-  if (!edition || edition.event.template !== "EVENT") notFound();
+  // A survey-only event (e.g. a course survey) has no public pages, only its survey.
+  if (!edition || edition.event.template !== "EVENT" || edition.event.surveyOnly) notFound();
   const base = year ? `/etkinlikler/${slug}/${year}` : `/etkinlikler/${slug}`;
   return { edition, content: eventContent(edition), base };
 });
@@ -21,7 +22,7 @@ export const loadEventYear = cache(async (slug: string, year?: string) => {
 // The cards of the events page: name, intro, date and venue of each event's current year,
 // with links to its earlier years.
 export async function loadEventCards(): Promise<EventCard[]> {
-  const events = (await listEvents()).filter((event) => event.template === "EVENT");
+  const events = (await listEvents()).filter((event) => event.template === "EVENT" && !event.surveyOnly);
   return events.flatMap((event) => {
     const current = event.editions.find((edition) => edition.year === event.currentYear);
     if (!current) return [];

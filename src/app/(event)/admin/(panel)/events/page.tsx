@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CalendarPlus, ExternalLink, Plus, Star, Trash2 } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
-import { editionPath, listEvents } from "@/lib/editions";
+import { editionPath, listEvents, surveyPath } from "@/lib/editions";
 import { Badge, Card, Field, PageHeader, inputClass } from "@/components/admin/ui";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import Select from "@/components/admin/Select";
@@ -43,7 +43,9 @@ export default async function EventsPage() {
             description={
               event.template === "CONFERENCE"
                 ? "Konferans: sitenin ana sayfası ve sayfaları"
-                : `Etkinlik sayfası: /etkinlikler/${event.slug}`
+                : event.surveyOnly
+                  ? `Yalnızca anket: /etkinlikler/${event.slug}/anket (sitede görünmez)`
+                  : `Etkinlik sayfası: /etkinlikler/${event.slug}`
             }
             actions={<Badge tone="navy">Sertifika: {event.certificatePrefix}-YIL-XXXXXX</Badge>}
           >
@@ -60,11 +62,11 @@ export default async function EventsPage() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        href={editionPath({ ...edition, event })}
+                        href={event.surveyOnly ? (surveyPath({ ...edition, event }) ?? "/") : editionPath({ ...edition, event })}
                         target="_blank"
                         className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line hover:ring-ink/30"
                       >
-                        <ExternalLink className="size-4" /> Sayfası
+                        <ExternalLink className="size-4" /> {event.surveyOnly ? "Anketi" : "Sayfası"}
                       </Link>
                       {!current && (
                         <ActionForm action={makeCurrentYear}>
@@ -138,7 +140,7 @@ export default async function EventsPage() {
               <summary className="cursor-pointer select-none px-4 py-3 font-bold text-ink">Etkinlik bilgileri</summary>
               <ActionForm action={updateEvent} className="space-y-4 border-t border-line p-4">
                 <input type="hidden" name="id" value={event.id} />
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <Field label="Ad">
                     <input name="name" defaultValue={event.name} className={inputClass} />
                   </Field>
@@ -148,6 +150,10 @@ export default async function EventsPage() {
                   <Field label="Sıra" hint="Etkinlikler sayfasındaki ve paneldeki sıra.">
                     <input name="order" type="number" defaultValue={event.order} className={inputClass} />
                   </Field>
+                  <label className="flex items-center gap-3 self-end rounded-xl px-3 py-2.5 text-sm font-semibold text-ink ring-1 ring-line">
+                    <input type="checkbox" name="surveyOnly" defaultChecked={event.surveyOnly === true} className="size-4 accent-brand" />
+                    Yalnızca anket (sitede görünmesin)
+                  </label>
                 </div>
                 <SubmitButton tone="navy">Kaydet</SubmitButton>
               </ActionForm>
@@ -156,7 +162,10 @@ export default async function EventsPage() {
         );
       })}
 
-      <Card title="Yeni etkinlik" description="Tek sayfalık etkinlik şablonuyla açılır (DSATalks gibi) ve /etkinlikler sayfasında listelenir.">
+      <Card
+        title="Yeni etkinlik"
+        description="Tek sayfalık etkinlik şablonuyla açılır (DSATalks gibi) ve /etkinlikler sayfasında listelenir. Ders anketi gibi yalnızca anketi kullanılacaksa “Yalnızca anket”i işaretleyin: sitede hiç görünmez, anketi /etkinlikler/kisa-ad/anket adresinde açılır ve sertifika kapalı başlar."
+      >
         <ActionForm action={createEvent} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Ad">
@@ -172,6 +181,10 @@ export default async function EventsPage() {
               <input name="year" type="number" defaultValue={new Date().getFullYear()} className={inputClass} />
             </Field>
           </div>
+          <label className="flex w-fit items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink ring-1 ring-line">
+            <input type="checkbox" name="surveyOnly" className="size-4 accent-brand" />
+            Yalnızca anket (ders anketi gibi; sitede görünmesin)
+          </label>
           <SubmitButton>
             <Plus className="size-4" /> Etkinliği oluştur
           </SubmitButton>

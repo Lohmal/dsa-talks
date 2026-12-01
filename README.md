@@ -33,6 +33,9 @@ template), DSATalks is `dsatalks` (one-page event template); new events use the 
 
 - *Etkinlikler ve Yıllar* in the panel opens a new year, copying the chosen parts from an earlier one (copies
   only; the earlier year never changes), makes a year current, or adds a new event.
+- **Yalnızca anket** (`Event.surveyOnly`): an event used only for its survey, e.g. a course survey. It has no
+  public page and is not listed on `/etkinlikler` or in the sitemap; its survey is at `/etkinlikler/<event>/anket`.
+  It starts with certificates off.
 - The panel works on the year chosen at the top of its menu (a cookie).
 - On start-up `src/lib/bootstrap.ts` brings the database up to date: the first admin, CONFDSA 2026 and DSATalks
   2026, and the data of the first version (one survey without years) moved to DSATalks 2026.

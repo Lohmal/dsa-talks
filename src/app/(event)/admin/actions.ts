@@ -409,6 +409,7 @@ export async function createEvent(_: ActionState, formData: FormData) {
     });
   if (!parsed.success) return fail(firstError(parsed.error));
   const { name, slug, prefix, year } = parsed.data;
+  const surveyOnly = formData.get("surveyOnly") === "on";
   if (slug === "confdsa" || (await db.event.findUnique({ where: { slug } }))) return fail("Bu kısa adla bir etkinlik zaten var.");
 
   // Starts from the texts of the event template with its own name and no speakers yet.
@@ -417,13 +418,15 @@ export async function createEvent(_: ActionState, formData: FormData) {
   messages.meta = { ...messages.meta, name: { tr: name, en: name } };
   const last = await db.event.findFirst({ orderBy: { order: "desc" }, select: { order: true } });
   const event = await db.event.create({
-    data: { slug, name, template: "EVENT", certificatePrefix: prefix, currentYear: year, order: (last?.order ?? 0) + 1 },
+    data: { slug, name, template: "EVENT", certificatePrefix: prefix, currentYear: year, order: (last?.order ?? 0) + 1, surveyOnly },
   });
   const edition = await db.edition.create({
     data: {
       eventId: event.id,
       year,
       content: JSON.parse(JSON.stringify({ ...content, messages, speakers: [] })),
+      // A course survey usually gives no certificate; it can be switched on in Anket Ayarları.
+      ...(surveyOnly && { certificates: false }),
       eventName: name,
       speakersText: "",
       eventDateTr: "",
@@ -526,7 +529,7 @@ export async function updateEvent(_: ActionState, formData: FormData) {
   if (!parsed.success) return fail(firstError(parsed.error));
   await db.event.update({
     where: { id: id.data },
-    data: { name: parsed.data.name, certificatePrefix: parsed.data.prefix, order: parsed.data.order },
+    data: { name: parsed.data.name, certificatePrefix: parsed.data.prefix, order: parsed.data.order, surveyOnly: formData.get("surveyOnly") === "on" },
   });
   revalidatePath("/", "layout");
   return ok("Etkinlik bilgileri kaydedildi.");

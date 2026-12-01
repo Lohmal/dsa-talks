@@ -49,7 +49,8 @@ const groups = [
 
 export type EditionChoice = { id: string; label: string };
 // surveyHref: null for an earlier conference year (only the current one has a survey address).
-export type CurrentEdition = EditionChoice & { siteHref: string; surveyHref: string | null };
+// siteHref: null for a survey-only event (no public page).
+export type CurrentEdition = EditionChoice & { siteHref: string | null; surveyHref: string | null };
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -205,14 +206,16 @@ function SidebarContent({ user, editions, current, onNavigate }: Props & { onNav
       </nav>
 
       <div className="space-y-3 border-t border-white/10 px-6 py-5">
-        <Link
-          href={current.siteHref}
-          target="_blank"
-          className="flex items-center gap-2 text-sm font-semibold text-white/70 hover:text-white"
-        >
-          <Globe className="size-4" />
-          Sayfayı aç
-        </Link>
+        {current.siteHref && (
+          <Link
+            href={current.siteHref}
+            target="_blank"
+            className="flex items-center gap-2 text-sm font-semibold text-white/70 hover:text-white"
+          >
+            <Globe className="size-4" />
+            Sayfayı aç
+          </Link>
+        )}
         {current.surveyHref && (
           <Link
             href={current.surveyHref}
