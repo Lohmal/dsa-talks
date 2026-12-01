@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { certificateIssuable } from "@/lib/editions";
 import { certificateDataOf } from "@/lib/certificates";
 import { certificateFileName, renderCertificatePdf, renderCertificatePng } from "@/lib/certificate";
 
@@ -8,7 +9,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/certi
   const { token } = await params;
   const found = token.length >= 20 ? await db.response.findUnique({ where: { certificateToken: token } }) : null;
   // Held back while certificates were off: not issued (yet).
-  const response = found?.emailStatus === "held" ? null : found;
+  const response = found && certificateIssuable(found.emailStatus) ? found : null;
   if (!response) return new Response("Not found", { status: 404 });
 
   const url = new URL(request.url);

@@ -47,16 +47,16 @@ export async function buildResponsesWorkbook(editionId: string, scope: string) {
     })),
   ];
 
-  const statusText: Record<string, string> = { sent: "Gönderildi", failed: "Başarısız", pending: "Sırada", sending: "Gönderiliyor", held: "Sertifika verilmedi" };
+  const statusText: Record<string, string> = { sent: "Gönderildi", failed: "Başarısız", pending: "Sırada", sending: "Gönderiliyor", held: "Sertifika verilmedi", anonymous: "Anonim" };
   for (const r of responses) {
     const average = responseAverage(r);
     const row: Record<string, string | number | null> = {
       date: formatDateTime(r.createdAt),
-      name: r.name,
-      email: r.email,
+      name: r.emailStatus === "anonymous" ? "Anonim" : r.name,
+      email: r.emailStatus === "anonymous" ? "" : r.email,
       scope: scopeLabel(r),
       session: r.sessionStartsAt && r.sessionEndsAt ? formatRange(r.sessionStartsAt, r.sessionEndsAt, "tr") : "",
-      certificateNo: r.certificateNo,
+      certificateNo: r.emailStatus === "anonymous" ? "" : r.certificateNo,
       emailStatus: statusText[r.emailStatus] ?? r.emailStatus,
       locale: r.locale.toUpperCase(),
       average: average === null ? null : Math.round(average * 100) / 100,

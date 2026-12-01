@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import EventFrame from "@/components/EventFrame";
 import { loadEventYear } from "@/lib/eventPages";
 import { db } from "@/lib/db";
-import { getEdition } from "@/lib/editions";
+import { getEdition, certificateIssuable } from "@/lib/editions";
 import { responseTalks } from "@/lib/talks";
 import { formatDate } from "@/lib/time";
 import VerifyView, { type VerifiedCertificate } from "@/components/VerifyView";
@@ -38,7 +38,7 @@ export default async function VerifyPage({ searchParams }: PageProps<"/dogrula">
       },
     });
     // Held back while certificates were off: not issued, so not valid.
-    if (response && response.emailStatus !== "held") {
+    if (response && certificateIssuable(response.emailStatus)) {
       const edition = await getEdition(response.editionId);
       certificate = {
         event: edition ? `${edition.eventName || edition.event.name} ${edition.year}` : "",

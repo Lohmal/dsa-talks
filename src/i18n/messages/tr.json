@@ -171,7 +171,8 @@
       "closed": "Anket az önce kapandığı için yanıtlarınız kaydedilemedi.",
       "duplicate": "Bu e-posta adresiyle anket zaten doldurulmuş.",
       "duplicateSession": "Bu e-posta adresiyle bu konuşmanın anketi zaten doldurulmuş.",
-      "server": "Bir sorun oluştu. Lütfen biraz sonra tekrar deneyin."
+      "server": "Bir sorun oluştu. Lütfen biraz sonra tekrar deneyin.",
+      "domain": "Bu anket yalnızca {domains} uzantılı e-posta adresleriyle doldurulabilir."
     },
     "closedTitle": "Kayıt süresi sona erdi",
     "closedText": "Anket artık yanıt kabul etmiyor. İlginiz için teşekkür ederiz.",
@@ -194,7 +195,12 @@
       "privacy": "Bilgileriniz yalnızca etkinliğin değerlendirilmesi için kullanılır.",
       "submit": "Gönder",
       "successText": "Yanıtlarınız kaydedildi. Katılımınız ve görüşleriniz için teşekkür ederiz."
-    }
+    },
+    "anonymous": {
+      "note": "Bu anket anonimdir: adınız sorulmaz. E-posta adresiniz yalnızca herkesin bir kez yanıt verebilmesi için kullanılır ve geri çözülemeyecek biçimde saklanır; kimin hangi yanıtı verdiği görülemez.",
+      "emailHint": "Yalnızca bir kez yanıt verebilmeniz için; açık olarak saklanmaz."
+    },
+    "domainHint": "Yalnızca {domains} uzantılı adresler kabul edilir."
   },
   "verify": {
     "metaTitle": "Sertifika Doğrulama",

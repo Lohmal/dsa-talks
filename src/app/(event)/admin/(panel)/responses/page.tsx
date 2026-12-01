@@ -25,6 +25,7 @@ const mailBadge = {
   sending: <Badge tone="amber">Gönderiliyor</Badge>,
   pending: <Badge tone="amber">Sırada</Badge>,
   held: <Badge>Sertifika verilmedi</Badge>,
+  anonymous: <Badge>Anonim</Badge>,
 } as Record<string, React.ReactNode>;
 
 // "pending" also covers the one being sent right now.
@@ -125,14 +126,14 @@ export default async function ResponsesPage({ searchParams }: PageProps<"/admin/
                     <Link href={`/admin/responses/${response.id}`} className="block px-5 py-4 active:bg-surface">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="truncate font-bold text-ink">{response.name}</p>
-                          <p className="truncate text-sm text-muted">{response.email}</p>
+                          <p className="truncate font-bold text-ink">{response.name || "Anonim katılımcı"}</p>
+                          {response.emailStatus !== "anonymous" && <p className="truncate text-sm text-muted">{response.email}</p>}
                         </div>
                         {mailBadge[response.emailStatus] ?? mailBadge.pending}
                       </div>
                       <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
                         <span>{formatDateTime(response.createdAt)}</span>
-                        <span className="font-mono text-ink">{response.certificateNo}</span>
+                        {response.emailStatus !== "anonymous" && <span className="font-mono text-ink">{response.certificateNo}</span>}
                         {avg !== null && <span>Ort. {avg.toFixed(2)}</span>}
                       </p>
                       <p className="mt-1 truncate text-xs text-muted">{scopeLabel(response)}</p>
@@ -166,15 +167,17 @@ export default async function ResponsesPage({ searchParams }: PageProps<"/admin/
                         <td className="whitespace-nowrap px-6 py-3.5 text-muted">{formatDateTime(response.createdAt)}</td>
                         <td className="px-4 py-3.5">
                           <Link href={`/admin/responses/${response.id}`} className="font-bold text-ink group-hover:text-brand">
-                            {response.name}
+                            {response.name || "Anonim katılımcı"}
                           </Link>
-                          <p className="text-muted">{response.email}</p>
+                          {response.emailStatus !== "anonymous" && <p className="text-muted">{response.email}</p>}
                         </td>
                         <td className="max-w-64 truncate px-4 py-3.5 text-muted">{scopeLabel(response)}</td>
                         <td className="px-4 py-3.5 text-center font-extrabold text-ink">
                           {avg === null ? "–" : avg.toFixed(2)}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-ink">{response.certificateNo}</td>
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-ink">
+                          {response.emailStatus === "anonymous" ? "–" : response.certificateNo}
+                        </td>
                         <td className="px-6 py-3.5">{mailBadge[response.emailStatus] ?? mailBadge.pending}</td>
                       </LinkRow>
                     );

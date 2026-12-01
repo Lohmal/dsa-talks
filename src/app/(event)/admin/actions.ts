@@ -54,11 +54,31 @@ export async function setCertificates(_: ActionState, formData: FormData) {
   await requireAdmin();
   const edition = await adminEdition();
   const on = formData.get("on") === "1";
+  if (on && edition.anonymous) return fail("Anonim ankette sertifika verilemez; önce anonimliği kapatın.");
   await db.edition.update({ where: { id: edition.id }, data: { certificates: on } });
   if (!on) return ok("Sertifika kapatıldı; bundan sonra anketi dolduranlar sertifika almaz.");
   if (formData.get("send") !== "1") return ok("Sertifika açıldı; bundan sonra anketi dolduranlar sertifika alır.");
   const count = await releaseHeldCertificates(edition.id);
   return ok(`Sertifika açıldı; sertifikasız kalan ${count} kişinin sertifikası sırayla gönderiliyor.`);
+}
+
+// Who may answer the chosen year's survey: anonymously or not, and from which e-mail domains.
+export async function setParticipants(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const edition = await adminEdition();
+  const anonymous = formData.get("anonymous") === "on";
+  const domains = text(formData, "emailDomains")
+    .split(/[\s,;]+/)
+    .map((domain) => domain.trim().replace(/^@/, "").toLowerCase())
+    .filter(Boolean);
+  const bad = domains.find((domain) => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain));
+  if (bad) return fail(`“${bad}” bir e-posta uzantısı değil (örnek: ogr.atu.edu.tr).`);
+  await db.edition.update({
+    where: { id: edition.id },
+    // An anonymous survey keeps no address to send a certificate to.
+    data: { anonymous, emailDomains: domains.join(", "), ...(anonymous && { certificates: false }) },
+  });
+  return ok("Katılımcı ayarları kaydedildi.");
 }
 
 export async function setMode(_: ActionState, formData: FormData) {

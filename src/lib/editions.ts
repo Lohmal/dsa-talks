@@ -83,8 +83,21 @@ export function surveyTitle(edition: EditionWithEvent) {
   return `${words(survey.tr, "tr")} – ${words(survey.en, "en")} | ${edition.event.name}`;
 }
 
-// Whether answering this year's survey gives a certificate (on unless switched off).
-export const certificatesOn = (edition: { certificates: boolean | null }) => edition.certificates !== false;
+// Whether answering this year's survey gives a certificate (on unless switched off; never when
+// the survey is anonymous).
+export const certificatesOn = (edition: { certificates: boolean | null; anonymous: boolean | null }) =>
+  edition.certificates !== false && edition.anonymous !== true;
+
+// The accepted e-mail domains of a year's survey ("ogr.atu.edu.tr, @atu.edu.tr" → two domains);
+// empty: every address.
+export const emailDomains = (edition: { emailDomains: string | null }) =>
+  (edition.emailDomains ?? "")
+    .split(/[\s,;]+/)
+    .map((domain) => domain.trim().replace(/^@/, "").toLowerCase())
+    .filter(Boolean);
+
+// A response that has (or can get) a certificate: not one held back, not an anonymous one.
+export const certificateIssuable = (emailStatus: string) => emailStatus !== "held" && emailStatus !== "anonymous";
 
 // The public page of a year.
 export function editionPath(edition: EditionWithEvent) {

@@ -3,7 +3,7 @@ import EventFrame from "@/components/EventFrame";
 import SurveyView from "@/components/survey/SurveyView";
 import type { SurveyProps } from "@/components/survey/types";
 import { eventDefaults } from "@/content/event";
-import { certificatesOn, editionPath, eventContent, type EditionWithEvent } from "@/lib/editions";
+import { certificatesOn, editionPath, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
 import { getQuestions, getSurveyState } from "@/lib/survey";
 import { formatRange } from "@/lib/time";
 import { sessionTalks, speakerNames, type TalkData } from "@/lib/talks";
@@ -63,6 +63,8 @@ export default async function SurveyPage({ edition }: { edition: EditionWithEven
         options: options.map(({ tr, en }) => ({ tr, en })),
         allowOther,
       })),
+      anonymous: settings.anonymous === true,
+      domains: emailDomains(settings),
     };
   }
 

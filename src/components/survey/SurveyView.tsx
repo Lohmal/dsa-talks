@@ -70,6 +70,8 @@ function SurveyForm({
   sessionId,
   info,
   questions,
+  anonymous,
+  domains,
   onDone,
 }: Extract<SurveyProps, { status: "open" }> & { onDone: (result: Extract<SubmitResult, { status: "success" }>) => void }) {
   const { m, locale } = useLanguage();
@@ -78,6 +80,10 @@ function SurveyForm({
   const errorRef = useRef<HTMLDivElement>(null);
   const invalid = new Set(error?.fields ?? []);
   const ratingQuestions = questions.filter((q) => q.type === "RATING");
+  const domainList = domains.map((domain) => `@${domain}`).join(", ");
+  const emailHint = [anonymous ? m.survey.anonymous.emailHint : m.survey.emailHint, domains.length > 0 && m.survey.domainHint.replace("{domains}", domainList)]
+    .filter(Boolean)
+    .join(" ");
   const otherQuestions = questions.filter((q) => q.type !== "RATING");
 
   const rows: { label: string; value: React.ReactNode }[] = [
@@ -148,13 +154,15 @@ function SurveyForm({
           className="flex items-start gap-3 rounded-2xl bg-brand/[0.07] p-4 font-semibold text-brand-dark ring-1 ring-brand/20"
         >
           <AlertCircle className="mt-0.5 size-5 shrink-0" />
-          {m.survey.errors[error.code]}
+          {m.survey.errors[error.code].replace("{domains}", domainList)}
         </div>
       )}
 
       <Card>
         <SectionTitle>{m.survey.you}</SectionTitle>
-        <div className="mt-6 grid gap-5 sm:grid-cols-2">
+        {anonymous && <p className="mt-2 text-sm text-muted">{m.survey.anonymous.note}</p>}
+        <div className={`mt-6 grid gap-5 ${anonymous ? "" : "sm:grid-cols-2"}`}>
+          {!anonymous && (
           <Field
             label={m.survey.name}
             hint={invalid.has("name") ? m.survey.errors.name : m.survey.nameHint}
@@ -170,9 +178,16 @@ function SurveyForm({
               className={inputClass(invalid.has("name"))}
             />
           </Field>
+          )}
           <Field
             label={m.survey.email}
-            hint={invalid.has("email") ? m.survey.errors.email : m.survey.emailHint}
+            hint={
+              invalid.has("email")
+                ? error?.code === "domain"
+                  ? m.survey.errors.domain.replace("{domains}", domainList)
+                  : m.survey.errors.email
+                : emailHint
+            }
             invalid={invalid.has("email")}
           >
             <input

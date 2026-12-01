@@ -7,7 +7,8 @@ import { getEdition } from "@/lib/editions";
 import { formatDate } from "@/lib/time";
 import { newCertificateNo, newCertificateToken } from "@/lib/certificates";
 import { queueCertificateMail } from "@/lib/mailQueue";
-import { certificatesOn } from "@/lib/editions";
+import { certificatesOn, emailDomains } from "@/lib/editions";
+import { createHmac } from "node:crypto";
 import { sessionTalks } from "@/lib/talks";
 import type { SubmitResult } from "@/components/survey/types";
 
@@ -15,6 +16,11 @@ const details = z.object({
   name: z.string().trim().min(3).max(120),
   email: z.email().max(200),
 });
+
+// An anonymous survey keeps only this fingerprint of the e-mail: enough to refuse a second answer
+// from the same address in this year, impossible to turn back into the address.
+const fingerprint = (editionId: string, email: string) =>
+  `anon:${createHmac("sha256", process.env.AUTH_SECRET ?? "").update(`${editionId}:${email}`).digest("hex")}`;
 
 const isUniqueError = (error: unknown, field: string) => {
   const e = error as { code?: string; meta?: { target?: unknown } };
@@ -46,8 +52,10 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
 
     // 2. Validate the participant and the answers.
     const fields: string[] = [];
+    // An anonymous survey asks no name.
+    const anonymous = settings.anonymous === true;
     const parsed = details.safeParse({
-      name: formData.get("name"),
+      name: anonymous ? "Anonim" : formData.get("name"),
       email: String(formData.get("email") ?? "").trim().toLowerCase(),
     });
     if (!parsed.success) {
@@ -85,7 +93,13 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
 
     if (fields.length || !parsed.success) return { status: "error", code: "invalid", fields: [...new Set(fields)] };
 
-    const email = parsed.data.email;
+    // Only the accepted domains, if the survey names any.
+    const domains = emailDomains(settings);
+    if (domains.length && !domains.includes(parsed.data.email.split("@")[1] ?? "")) {
+      return { status: "error", code: "domain", fields: ["email"] };
+    }
+
+    const email = anonymous ? fingerprint(settings.id, parsed.data.email) : parsed.data.email;
     const scope = session ? `session:${session.id}` : "event";
     const duplicate = session ? "duplicateSession" : "duplicate";
 
@@ -97,7 +111,7 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
     // 3. Save. The unique index (year + email + scope) is the real guard against double submissions.
     const data = {
       editionId,
-      name: tidyName(parsed.data.name, locale),
+      name: anonymous ? "" : tidyName(parsed.data.name, locale),
       email,
       scope,
       mode: settings.mode,
@@ -110,7 +124,8 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
       certificateDate: session ? formatDate(session.startsAt, "en") : settings.certificateDate,
       certificateToken: newCertificateToken(),
       // Certificates switched off: kept back (no certificate, no mail) until the admin hands them out.
-      ...(!certificatesOn(settings) && { emailStatus: "held" }),
+      // Anonymous: never a certificate. Certificates off: held back until the admin hands them out.
+      ...(anonymous ? { emailStatus: "anonymous" } : !certificatesOn(settings) && { emailStatus: "held" }),
     };
 
     let response = null;
@@ -124,7 +139,7 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
     }
     if (!response) throw new Error("Could not allocate a certificate number");
 
-    if (response.emailStatus === "held") {
+    if (response.emailStatus === "held" || response.emailStatus === "anonymous") {
       return { status: "success", certificate: false, name: response.name, email: response.email, certificateNo: "", token: "" };
     }
 

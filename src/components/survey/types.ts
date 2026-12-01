@@ -32,6 +32,8 @@ export type SurveyProps =
       sessionId: string | null;
       info: SurveyInfo;
       questions: SurveyQuestion[];
+      anonymous: boolean; // no name asked, the e-mail is not kept as it is
+      domains: string[]; // accepted e-mail domains; empty: every address
     };
 
 export type SubmitResult =
@@ -45,6 +47,6 @@ export type SubmitResult =
     }
   | {
       status: "error";
-      code: "invalid" | "closed" | "duplicate" | "duplicateSession" | "server";
+      code: "invalid" | "closed" | "duplicate" | "duplicateSession" | "domain" | "server";
       fields?: string[]; // "name", "email" or question ids
     };

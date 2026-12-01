@@ -72,6 +72,9 @@ videos up to 4 GB, downloadable as the original); a video can also be a YouTube 
   (PDF, English) and receives it by e-mail. The QR code of a year is under *QR Kod*.
   *Anket Ayarları → Sertifika* switches certificates off for a year: answers are still saved (e-mail status
   `held`), without certificate, e-mail or a valid number on `/dogrula`; switching back on can send them all.
+  *Anket Ayarları → Katılımcılar*: accepted e-mail domains (e.g. `ogr.atu.edu.tr, atu.edu.tr`) and an anonymous
+  survey (no name; the e-mail is kept only as a keyed fingerprint so each address answers once; status `anonymous`,
+  never a certificate).
   - **Toplantı bazında** – open until closed, one response per e-mail per year;
   - **Konuşmacı bazında** – open only inside the time windows (Türkiye time, UTC+3), one response per e-mail per
     window; a form opened in a window can still be sent 15 minutes after it ends.

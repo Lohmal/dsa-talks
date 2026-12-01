@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { certificateIssuable } from "@/lib/editions";
 import { requireAdmin } from "@/lib/admin";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Mail, Trash2 } from "lucide-react";
@@ -29,7 +30,7 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
   const avg = responseAverage(response);
   const certificate = `/api/certificate/${response.certificateToken}`;
   const details = [
-    { label: "E-posta", value: response.email },
+    ...(response.emailStatus === "anonymous" ? [] : [{ label: "E-posta", value: response.email }]),
     { label: "Gönderim", value: formatDateTime(response.createdAt) },
     { label: "Kapsam", value: scopeLabel(response) },
     ...(response.sessionStartsAt && response.sessionEndsAt
@@ -45,11 +46,11 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
         <ArrowLeft className="size-4" /> Yanıtlar
       </Link>
       <PageHeader
-        title={response.name}
+        title={response.name || "Anonim katılımcı"}
         description={avg === null ? "Puanlı soru yanıtı yok." : `Ortalama puan: ${avg.toFixed(2)} / 5`}
         actions={
           // No certificate while it is held back (certificates were off when this person answered).
-          response.emailStatus !== "held" && (
+          certificateIssuable(response.emailStatus) && (
             <>
               <DownloadButton href={`${certificate}?download=1`} fileName={`Certificate-${response.certificateNo}.pdf`}>
                 Sertifikayı indir (PDF)
@@ -135,6 +136,8 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
                 <Badge tone="amber">Gönderiliyor</Badge>
               ) : response.emailStatus === "held" ? (
                 <Badge>Sertifika verilmedi</Badge>
+              ) : response.emailStatus === "anonymous" ? (
+                <Badge>Anonim yanıt</Badge>
               ) : (
                 <Badge tone="amber">Sırada</Badge>
               )}
@@ -149,6 +152,10 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
               <p className="mt-2 text-xs text-muted">Bu kişi anketi sertifika kapalıyken doldurdu; sertifikası yok.</p>
             )}
             {response.emailError && <p className="mt-3 wrap-break-word text-xs text-brand">{response.emailError}</p>}
+            {response.emailStatus === "anonymous" && (
+              <p className="mt-2 text-xs text-muted">Anket anonim; kimin yanıtı olduğu bilinmiyor, sertifika verilemez.</p>
+            )}
+            {response.emailStatus !== "anonymous" && (
             <ActionForm action={resendCertificate} className="mt-4">
               <input type="hidden" name="id" value={response.id} />
               <SubmitButton
@@ -159,6 +166,7 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
                 <Mail className="size-4" /> {response.emailStatus === "held" ? "Sertifika ver ve gönder" : "Sertifikayı tekrar gönder"}
               </SubmitButton>
             </ActionForm>
+            )}
           </Card>
 
           <Card title="Yanıtı sil">

@@ -171,7 +171,8 @@
       "closed": "The survey has just closed, so your answers could not be saved.",
       "duplicate": "This e-mail address has already completed the survey.",
       "duplicateSession": "This e-mail address has already completed the survey for this talk.",
-      "server": "Something went wrong. Please try again in a moment."
+      "server": "Something went wrong. Please try again in a moment.",
+      "domain": "This survey can only be filled in with an {domains} e-mail address."
     },
     "closedTitle": "Registration has ended",
     "closedText": "The survey is no longer accepting responses. Thank you for your interest.",
@@ -194,7 +195,12 @@
       "privacy": "Your details are used only to evaluate the event.",
       "submit": "Submit",
       "successText": "Your answers have been saved. Thank you for taking part and for your feedback."
-    }
+    },
+    "anonymous": {
+      "note": "This survey is anonymous: your name is not asked. Your e-mail address is only used so everyone answers once, and it is stored in a form that cannot be turned back; nobody can see who gave which answer.",
+      "emailHint": "Only so you can answer once; it is not stored as it is."
+    },
+    "domainHint": "Only {domains} addresses are accepted."
   },
   "verify": {
     "metaTitle": "Certificate Verification",
