@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 
 // Files uploaded in the admin panel (photos, logos, PDFs, videos) live on the server's disk,
@@ -34,6 +34,26 @@ export function uploadFile(url: string): string | null {
   if (!match || !CONTENT_TYPES[match[3]]) return null;
   const file = resolve(UPLOAD_DIR, match[1], match[2]);
   return file.startsWith(UPLOAD_DIR + sep) ? file : null;
+}
+
+// Files uploaded in the panel that nothing uses: not in the saved text of any year (content,
+// certificate logo) and older than a day, so a file uploaded but not saved yet is kept. Only
+// random upload names are removed; the files that came with the site (people-, speakers-,
+// poster-) never are. Returns the removed addresses.
+export async function removeUnusedUploads(savedText: string, dir = UPLOAD_DIR, now = Date.now()) {
+  const used = new Set(savedText.match(/\/uploads\/(?:images|files|videos)\/[0-9a-f]{32}\.[a-z0-9]{2,4}/g) ?? []);
+  const removed: string[] = [];
+  for (const folder of FOLDERS) {
+    for (const name of await readdir(join(dir, folder)).catch(() => [])) {
+      const url = `/uploads/${folder}/${name}`;
+      if (!/^[0-9a-f]{32}\.[a-z0-9]{2,4}$/.test(name) || used.has(url)) continue;
+      const info = await stat(join(dir, folder, name)).catch(() => null);
+      if (!info?.isFile() || now - info.mtimeMs < 24 * 60 * 60 * 1000) continue;
+      await rm(join(dir, folder, name), { force: true });
+      removed.push(url);
+    }
+  }
+  return removed;
 }
 
 export async function saveUpload(folder: Folder, extension: string, data: Uint8Array) {

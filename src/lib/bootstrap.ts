@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { copySeedFiles, updateSeedPaths } from "./seedUploads";
+import { removeUnusedUploads } from "./uploads";
 
 // First-run defaults and the move to events and years. Runs once per server process (see
 // instrumentation.ts) and again lazily where it matters (login, pages), so a fresh database is
@@ -180,6 +181,11 @@ async function run() {
     },
   });
   if (updated) console.log(`[bootstrap] file addresses updated in ${updated} years`);
+
+  // Photos and videos removed from every year (e.g. deleted from an album) leave the disk.
+  const saved = await db.edition.findMany({ select: { content: true, certificateLogo: true } });
+  const removed = await removeUnusedUploads(JSON.stringify(saved));
+  if (removed.length) console.log(`[bootstrap] ${removed.length} unused uploads removed: ${removed.join(", ")}`);
 }
 
 let pending: Promise<void> | null = null;

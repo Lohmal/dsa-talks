@@ -57,7 +57,8 @@ for the proxy, IIS and Cloudflare limits.
 The files that come with the site (committee and speaker photos, the CONFDSA poster) are kept in `seed/<group>` and
 copied to `uploads/<folder>/<group>-<name>` on start-up (`src/lib/seedUploads.ts`; a file already in `uploads/` is
 never overwritten), so they are served and replaced like any upload; their old `/images/...` and `/files/...`
-addresses redirect. `public/` keeps only the site's own logos and icons. Back up `uploads/` together with the database.
+addresses redirect. `public/` keeps only the site's own logos and icons. On start-up, uploads that no year uses any more
+(removed from an album, a replaced photo) and that are older than a day are deleted (`removeUnusedUploads`). Back up `uploads/` together with the database.
 
 **Album** (*İçerik → Albüm*, `src/lib/album.ts`, `src/components/AlbumView.tsx`): the photos and videos of a year in
 sections (e.g. one per day), at `/album` for CONFDSA (published under *Yayındaki sayfalar*) and
