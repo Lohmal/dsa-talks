@@ -32,6 +32,7 @@
     "awards": "Awards",
     "paperPublications": "Paper Publications",
     "album": "Album",
+    "sponsors": "Sponsors",
     "menu": "Menu",
     "closeMenu": "Close menu",
     "more": "More",
@@ -511,5 +512,10 @@
       "emailHint": "Only so you can answer once; it is not stored as it is."
     },
     "domainHint": "Only {domains} addresses are accepted."
+  },
+  "sponsors": {
+    "title": "Our Sponsors",
+    "intro": "We thank the institutions and organisations that support the conference.",
+    "all": "All sponsors"
   }
 }

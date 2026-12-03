@@ -15,5 +15,6 @@ export const conferencePaths = [
   "registration-fee",
   "social-activities",
   "speakers",
+  "sponsors",
   "topics-and-scopes",
 ];

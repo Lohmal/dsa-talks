@@ -7,6 +7,7 @@ import { ActionForm, SubmitButton, type FormAction } from "@/components/admin/fo
 import { inputClass } from "@/components/admin/ui";
 import { navigation, type NavItem } from "@/confdsa/config/navigation";
 import { emptyAlbumItem, emptyAlbumSection, videoSource } from "@/lib/album";
+import { emptySponsor, emptySponsorGroup } from "@/lib/sponsors";
 import { CHUNK_BYTES, MAX_VIDEO_BYTES, VIDEO_ACCEPT, VIDEO_EXTENSIONS } from "@/lib/uploadLimits";
 import { fileKeys, labelOf } from "./labels";
 
@@ -310,7 +311,13 @@ function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Jso
     const fromDefaults = getAt(ctx.defaults, path.map((part) => (typeof part === "number" ? 0 : part)));
     // Album lists start empty, so their items get their shape here.
     const inAlbum = path[0] === "album";
-    const albumTemplate = inAlbum && key === "items" ? emptyAlbumItem() : inAlbum && key === "sections" ? emptyAlbumSection() : undefined;
+    const inSponsors = path[0] === "sponsors";
+    const albumTemplate =
+      inAlbum && key === "items" ? emptyAlbumItem()
+      : inAlbum && key === "sections" ? emptyAlbumSection()
+      : inSponsors && key === "items" ? emptySponsor()
+      : inSponsors && key === "groups" ? emptySponsorGroup()
+      : undefined;
     // Fields added to the code later (e.g. "visible") are offered on items saved before them too.
     const base = Array.isArray(fromDefaults) ? fromDefaults[0] : undefined;
     const itemTemplate = isObject(value[0]) && isObject(base) ? { ...base, ...value[0] } : (value[0] ?? base ?? albumTemplate);

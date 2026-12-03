@@ -19,6 +19,7 @@
     "program": "Program",
     "committees": "Kurullar",
     "venue": "Ulaşım",
+    "sponsors": "Sponsorlar",
     "album": "Albüm",
     "menu": "Menü",
     "closeMenu": "Menüyü kapat",
@@ -378,5 +379,10 @@
     "next": "Sonraki",
     "play": "Videoyu oynat",
     "download": "Orijinalini indir"
+  },
+  "sponsors": {
+    "eyebrow": "Destekçiler",
+    "title": "Sponsorlarımız",
+    "intro": "Etkinliğimizi destekleyen kurum ve kuruluşlara teşekkür ederiz."
   }
 }

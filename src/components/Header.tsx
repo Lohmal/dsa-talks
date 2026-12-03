@@ -44,7 +44,7 @@ export default function Header() {
       },
       { rootMargin: "-45% 0px -50% 0px" },
     );
-    for (const id of ["about", "speakers", "program", "venue"]) {
+    for (const id of ["about", "speakers", "program", "venue", "sponsors"]) {
       const element = document.getElementById(id);
       if (element) observer.observe(element);
     }

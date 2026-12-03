@@ -4,6 +4,7 @@ import SpeakersSection from "@/confdsa/components/sections/home/SpeakersSection"
 import ProgramSection from "@/confdsa/components/sections/home/ProgramSection";
 import PosterSection from "@/confdsa/components/sections/home/PosterSection";
 import CallToAction from "@/confdsa/components/sections/home/CallToAction";
+import SponsorsSection from "@/confdsa/components/sections/home/SponsorsSection";
 
 export default function HomePage() {
   return (
@@ -17,6 +18,7 @@ export default function HomePage() {
         <PosterSection />
         <SpeakersSection />
         <ProgramSection />
+        <SponsorsSection />
         <CallToAction />
       </div>
     </div>

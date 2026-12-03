@@ -45,6 +45,7 @@ export const navigation: NavItem[] = [
   { key: "awards", href: "/awards", enabled: false },
   { key: "paperPublications", href: "/paper-publications", enabled: false },
   { key: "album", href: "/album", enabled: false },
+  { key: "sponsors", href: "/sponsors", enabled: false },
   { key: "events", href: "/etkinlikler", enabled: true },
   { key: "contact", href: "/contact", enabled: true },
 ];

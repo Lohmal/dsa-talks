@@ -65,6 +65,10 @@ sections (e.g. one per day), at `/album` for CONFDSA (published under *Yayındak
 `/etkinlikler/<event>/album` for events (the *Yayında* switch). Photos and videos are uploaded (several at once;
 videos up to 4 GB, downloadable as the original); a video can also be a YouTube or Vimeo link.
 
+**Sponsors** (*İçerik → Sponsorlar*, `src/lib/sponsors.ts`, `src/components/SponsorGrid.tsx`): groups of sponsors (name,
+logo, link) per year. *Ana sayfada göster* adds a section to the CONFDSA home page or to the event page (with a menu
+link); CONFDSA also has a `/sponsors` page, published under *Yayındaki sayfalar*.
+
 ## Survey, certificates and admin panel
 
 - **Survey**: `/anket` for CONFDSA (its current year; off by default), `/etkinlikler/<event>/anket` for an event

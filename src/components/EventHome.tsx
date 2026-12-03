@@ -5,6 +5,7 @@ import Speakers from "@/components/Speakers";
 import Program from "@/components/Program";
 import Venue from "@/components/Venue";
 import Footer from "@/components/Footer";
+import EventSponsors from "@/components/EventSponsors";
 import { siteUrl } from "@/config/url";
 import { localize } from "@/lib/bilingual";
 import type { EventContent } from "@/content/event";
@@ -56,6 +57,7 @@ export default function EventHome({ content, base }: { content: EventContent; ba
         <Speakers />
         <Program />
         <Venue />
+        <EventSponsors />
       </main>
       <Footer />
     </>

@@ -18,6 +18,7 @@ import {
   UsersIcon,
   BuildingIcon,
   ImagesIcon,
+  HandshakeIcon,
   type IconComponent,
 } from "@/confdsa/components/ui/Icons";
 
@@ -43,4 +44,5 @@ export const navIcons: Record<NavKey, IconComponent> = {
   paperPublications: BookIcon,
   events: CalendarIcon,
   album: ImagesIcon,
+  sponsors: HandshakeIcon,
 };

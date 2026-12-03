@@ -3,17 +3,20 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { CalendarDays, Globe, Images, Info, Mail, MapPin, Mic, Users, X, type LucideIcon } from "lucide-react";
+import { CalendarDays, Globe, Handshake, Images, Info, Mail, MapPin, Mic, Users, X, type LucideIcon } from "lucide-react";
 import { LanguageSwitcher, Wordmark } from "./ui";
 import { useLanguage } from "@/i18n/LanguageProvider";
+import { shownSponsorGroups } from "@/lib/sponsors";
 
-export type SectionId = "about" | "speakers" | "program" | "committees" | "venue" | "album";
+export type SectionId = "about" | "speakers" | "program" | "committees" | "venue" | "sponsors" | "album";
 
 // The menu of an event page; the album as soon as it is published ("Yayında"), like a CONFDSA page.
 export function useSections(): SectionId[] {
-  const { album } = useLanguage();
-  const base: SectionId[] = ["about", "speakers", "program", "committees", "venue"];
-  return album.published ? [...base, "album"] : base;
+  const { album, sponsors } = useLanguage();
+  const sections: SectionId[] = ["about", "speakers", "program", "committees", "venue"];
+  if (sponsors.showOnHome && shownSponsorGroups(sponsors).length) sections.push("sponsors");
+  if (album.published) sections.push("album");
+  return sections;
 }
 
 // Sections of the event page are anchors (#id there, <event page>/#id elsewhere); the
@@ -30,6 +33,7 @@ const icons: Record<SectionId, LucideIcon> = {
   program: CalendarDays,
   committees: Users,
   venue: MapPin,
+  sponsors: Handshake,
   album: Images,
 };
 

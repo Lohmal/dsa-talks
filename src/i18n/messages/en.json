@@ -19,6 +19,7 @@
     "program": "Program",
     "committees": "Committees",
     "venue": "Venue",
+    "sponsors": "Sponsors",
     "album": "Album",
     "menu": "Menu",
     "closeMenu": "Close menu",
@@ -378,5 +379,10 @@
     "next": "Next",
     "play": "Play video",
     "download": "Download original"
+  },
+  "sponsors": {
+    "eyebrow": "Supporters",
+    "title": "Our Sponsors",
+    "intro": "We thank the institutions and organisations that support the event."
   }
 }

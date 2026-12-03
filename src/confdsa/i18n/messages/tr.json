@@ -32,6 +32,7 @@
     "awards": "Ödüller",
     "paperPublications": "Yayınlar",
     "album": "Albüm",
+    "sponsors": "Sponsorlar",
     "menu": "Menü",
     "closeMenu": "Menüyü kapat",
     "more": "Diğer",
@@ -511,5 +512,10 @@
       "emailHint": "Yalnızca bir kez yanıt verebilmeniz için; açık olarak saklanmaz."
     },
     "domainHint": "Yalnızca {domains} uzantılı adresler kabul edilir."
+  },
+  "sponsors": {
+    "title": "Sponsorlarımız",
+    "intro": "Konferansımızı destekleyen kurum ve kuruluşlara teşekkür ederiz.",
+    "all": "Tüm sponsorlar"
   }
 }

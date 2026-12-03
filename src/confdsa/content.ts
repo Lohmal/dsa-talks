@@ -8,6 +8,7 @@ import { toBilingual } from "@/lib/bilingual";
 import type { Speaker } from "./data/speakers";
 import type { CommitteeId, Member } from "./data/committees";
 import { albumDefaults } from "@/lib/album";
+import { sponsorDefaults } from "@/lib/sponsors";
 
 // Everything a CONFDSA year shows: texts (as { tr, en } pairs), contact details, speakers,
 // committees and which menu pages are published. These are the defaults from the code; a
@@ -19,6 +20,7 @@ export const conferenceDefaults = () => ({
   committees: committees as Record<CommitteeId, Member[]>,
   pages: defaultPages(),
   album: albumDefaults(true),
+  sponsors: sponsorDefaults(),
 });
 
 export type ConferenceContent = ReturnType<typeof conferenceDefaults>;

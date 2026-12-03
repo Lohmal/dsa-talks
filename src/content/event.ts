@@ -6,6 +6,7 @@ import { site } from "@/config/site";
 import { toBilingual } from "@/lib/bilingual";
 import type { Committees } from "@/data/committees";
 import { albumDefaults } from "@/lib/album";
+import { sponsorDefaults } from "@/lib/sponsors";
 
 // Everything an event year (the DSATalks template) shows: texts (as { tr, en } pairs),
 // contact details, speakers and committees. These are the defaults from the code; a year's
@@ -16,6 +17,7 @@ export const eventDefaults = () => ({
   speakers: defaultSpeakers,
   committees: committees as Committees,
   album: albumDefaults(false),
+  sponsors: sponsorDefaults(),
 });
 
 export type EventContent = ReturnType<typeof eventDefaults>;

@@ -24,6 +24,7 @@ export {
   Funnel as FilterIcon,
   Globe as GlobeIcon,
   House as HomeIcon,
+  Handshake as HandshakeIcon,
   Images as ImagesIcon,
   Layers as LayersIcon,
   LayoutGrid as GridIcon,
