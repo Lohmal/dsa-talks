@@ -8,7 +8,6 @@ import { conferenceContent, eventContent, getEdition, type EditionWithEvent } fr
 import { sendCertificateMail, type MailTexts } from "./mail";
 import { localize, type Locale } from "./bilingual";
 import { verifyUrl } from "./origin";
-import { readAsset } from "./assets";
 import { uploadFile } from "./uploads";
 import { responseTalks, talkTitles } from "./talks";
 
@@ -25,18 +24,13 @@ export const newCertificateToken = () => randomBytes(24).toString("base64url");
 
 const dataUrl = (bytes: Uint8Array, type: string) => `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
 
-// The second logo of a year's certificates: the image chosen for the year (an uploaded file, an
-// older one stored in the database, or a file under
-// public/; PNG or JPEG), otherwise the DSATalks logo for DSATalks, otherwise none.
+// The second logo of a year's certificates: the image chosen for the year (an uploaded file or a
+// file under public/; PNG or JPEG), otherwise the DSATalks logo for DSATalks, otherwise none.
 async function certificateLogo(edition: EditionWithEvent) {
   const path = edition.certificateLogo?.trim();
   try {
     const uploaded = path ? uploadFile(path) : null;
     if (uploaded) return dataUrl(await readFile(uploaded), path!.endsWith(".png") ? "image/png" : "image/jpeg");
-    if (path?.startsWith("/media/")) {
-      const asset = await readAsset(path.slice("/media/".length));
-      return asset ? dataUrl(asset.data, asset.contentType) : null;
-    }
     if (path?.startsWith("/")) {
       const file = normalize(join(process.cwd(), "public", path));
       if (!file.startsWith(normalize(join(process.cwd(), "public")))) return null;

@@ -52,8 +52,7 @@ published menu pages. *İçerik* in the panel edits the tree of the chosen year 
 Files uploaded in the panel are stored on the server's disk in `UPLOAD_DIR` (default `uploads/`, not in git) and
 served at `/uploads/<folder>/<name>` with byte ranges (`src/lib/uploads.ts`, `src/app/uploads`); photos are shrunk
 and saved as WebP, certificate logos as PNG. Videos are sent in 8 MB pieces (`/admin/upload/video`), small enough
-for the proxy, IIS and Cloudflare limits. Files uploaded earlier into the database (`Asset`) are moved to
-`uploads/` on start-up (`src/lib/moveAssets.ts`); their old `/media/<id>` addresses redirect to the new ones.
+for the proxy, IIS and Cloudflare limits.
 
 The files that come with the site (committee and speaker photos, the CONFDSA poster) are kept in `seed/<group>` and
 copied to `uploads/<folder>/<group>-<name>` on start-up (`src/lib/seedUploads.ts`; a file already in `uploads/` is
@@ -95,7 +94,7 @@ All links in e-mails, QR codes and certificates use `NEXT_PUBLIC_SITE_URL`, neve
 ## Where things live
 
 ```
-prisma/schema.prisma        Event, Edition (a year), Question, SurveySession, Response, Asset, User, …
+prisma/schema.prisma        Event, Edition (a year), Question, SurveySession, Response, User, …
 src/app/(conference)/       CONFDSA: root layout, [year]/… pages (/program → /current/program, next.config.ts)
 src/app/(event)/            event template pages, survey, /dogrula, /kvkk, admin panel and its actions
 src/confdsa/                CONFDSA components, texts, data, menu (config/navigation.ts), content defaults

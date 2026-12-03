@@ -2,7 +2,6 @@ import "server-only";
 import bcrypt from "bcryptjs";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
-import { moveAssetsToDisk } from "./moveAssets";
 import { copySeedFiles, updateSeedPaths } from "./seedUploads";
 
 // First-run defaults and the move to events and years. Runs once per server process (see
@@ -172,20 +171,6 @@ async function run() {
     if (isDsatalks) await adoptOrphans(edition.id);
     if ((await db.question.count({ where: { editionId: edition.id } })) === 0) await seedQuestions(edition.id);
   }
-
-  // Files uploaded before uploads went to disk move there (once).
-  const moved = await moveAssetsToDisk({
-    assetIds: async () => (await db.asset.findMany({ select: { id: true } })).map((asset) => asset.id),
-    asset: (id) => db.asset.findUnique({ where: { id }, select: { contentType: true, data: true } }),
-    editions: () => db.edition.findMany({ select: { id: true, content: true, certificateLogo: true } }),
-    updateEdition: async (id, data) => {
-      await db.edition.update({ where: { id }, data: data as Prisma.EditionUpdateInput });
-    },
-    deleteAssets: async (ids) => {
-      await db.asset.deleteMany({ where: { id: { in: ids } } });
-    },
-  });
-  if (moved) console.log(`[bootstrap] ${moved} uploaded files moved from the database to the uploads folder`);
 
   // Old /images/... and /files/... addresses saved in the years' content change to the new ones.
   const updated = await updateSeedPaths({

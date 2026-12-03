@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Loader2, Upload, X } from "lucide-react";
 import { inputClass } from "./ui";
 
-// A form field holding a file address (e.g. "/media/<id>"), with an upload button that stores
+// A form field holding a file address (e.g. "/uploads/images/<name>.png"), with an upload button that stores
 // the chosen file (POST /admin/upload) and fills in its address. `as="png"` keeps images as
 // PNG (certificate logos).
 export default function FileField({ name, defaultValue, as }: { name: string; defaultValue: string; as?: "png" }) {

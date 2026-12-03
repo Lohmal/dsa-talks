@@ -207,13 +207,3 @@ model Response {
   @@index([emailStatus])
 }
 
-// A file uploaded in the admin panel (photo, logo, poster PDF), served at /media/<id>. Kept in
-// the database so a database backup holds everything.
-model Asset {
-  id          String   @id @default(auto()) @map("_id") @db.ObjectId
-  name        String
-  contentType String
-  size        Int
-  data        Bytes
-  createdAt   DateTime @default(now())
-}

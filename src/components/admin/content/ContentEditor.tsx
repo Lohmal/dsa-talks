@@ -369,7 +369,7 @@ function Text({
           />
         )}
       </div>
-      {file && value && /\.(png|jpe?g|webp)$|^\/media\//i.test(value) && (
+      {file && value && /\.(png|jpe?g|webp)$/i.test(value) && (
         // eslint-disable-next-line @next/next/no-img-element -- a preview of any address, not a page image
         <img src={value} alt="" className="mt-2 h-20 w-auto rounded-lg object-contain ring-1 ring-line" />
       )}

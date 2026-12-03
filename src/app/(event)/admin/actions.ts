@@ -107,11 +107,11 @@ const eventInfo = z.object({
   venueTr: z.string().min(2, "Yer (TR) gerekli."),
   venueEn: z.string().min(2, "Yer (EN) gerekli."),
   certificateDate: z.string().min(2, "Sertifika tarihi gerekli."),
-  // An uploaded file (/media/<id>) or a file of the site (/images/...); empty: the default.
+  // An uploaded file (/uploads/...) or a file of the site (/images/...); empty: the default.
   certificateLogo: z
     .string()
     .max(300)
-    .refine((value) => value === "" || /^\/(media|images|uploads)\/[\w./-]+$/.test(value), "Logo adresi geçersiz.")
+    .refine((value) => value === "" || /^\/(images|uploads)\/[\w./-]+$/.test(value), "Logo adresi geçersiz.")
     .transform((value) => value || null),
 });
 
