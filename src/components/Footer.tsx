@@ -41,7 +41,12 @@ export default function Footer() {
       <Container className="relative">
         <div className="grid gap-12 py-16 sm:grid-cols-2 sm:py-20 lg:grid-cols-[1.4fr_0.8fr_1fr_1.1fr] lg:gap-10">
           <div>
-            <Wordmark light className="text-4xl" />
+            {site.eventLogoDark ? (
+              // eslint-disable-next-line @next/next/no-img-element -- an uploaded logo
+              <img src={site.eventLogoDark} alt={m.meta.name} className="h-14 w-auto max-w-64 object-contain" />
+            ) : (
+              <Wordmark light className="text-4xl" />
+            )}
             <p className="mt-4 max-w-xs text-lg font-semibold leading-snug text-white/85">{m.meta.slogan}</p>
             <p className="mt-5 text-sm leading-relaxed text-white/55">
               {m.meta.dateRange}

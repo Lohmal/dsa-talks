@@ -67,7 +67,8 @@ videos up to 4 GB, downloadable as the original); a video can also be a YouTube 
 
 **Logos** (*İçerik → Bilgiler ve bağlantılar*): the top bar shows the year's logo list (default: ATÜ for events, the
 CONFDSA badge for the conference), then the event's own logo (`eventLogo`) or its name in letters; CONFDSA can hide
-"ConfDSA <year>" (`showWordmark`).
+"ConfDSA <year>" (`showWordmark`). The dark event footer and phone menu use `eventLogoDark` (e.g. a white version)
+or the name in letters.
 
 **Sponsors** (*İçerik → Sponsorlar*, `src/lib/sponsors.ts`, `src/components/SponsorGrid.tsx`): groups of sponsors (name,
 logo, link) per year. *Ana sayfada göster* adds a section to the CONFDSA home page or to the event page (with a menu

@@ -137,7 +137,12 @@ function Drawer({
       >
         <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-brand" />
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-          <Wordmark light className="text-2xl" />
+          {site.eventLogoDark ? (
+            // eslint-disable-next-line @next/next/no-img-element -- an uploaded logo
+            <img src={site.eventLogoDark} alt={m.meta.name} className="h-9 w-auto max-w-48 object-contain" />
+          ) : (
+            <Wordmark light className="text-2xl" />
+          )}
           <button
             ref={closeRef}
             type="button"

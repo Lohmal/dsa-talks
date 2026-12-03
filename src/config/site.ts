@@ -5,6 +5,8 @@ export const site = {
   // list shows none. eventLogo: shown instead of the event's name in letters; empty: the name.
   logos: [{ image: "/images/atu-logo.png", alt: "ATÜ" }],
   eventLogo: "",
+  // For the dark footer and phone menu (e.g. a white version of eventLogo); empty: the name.
+  eventLogoDark: "",
   // As on the speaker posters.
   websiteUrl: "https://confdsa.atu.edu.tr",
   email: "confdsa@atu.edu.tr",

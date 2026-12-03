@@ -12,6 +12,7 @@ export const labels: Record<string, string> = {
   image: "Resim",
   logos: "Menüdeki logolar (soldan sağa; hepsi silinirse logo görünmez)",
   alt: "Logo açıklaması (ekran okuyucular için, örn. ATÜ)",
+  eventLogoDark: "Koyu zemin logosu (alt bilgi ve telefon menüsü için, örn. beyaz logo; boşsa ad yazıyla görünür)",
   eventLogo: "Etkinlik logosu (yüklenirse etkinlik adının yerine çıkar; boşsa ad yazıyla görünür)",
   showWordmark: "“ConfDSA yıl” yazısını logoların yanında göster",
   logo: "Logo (PNG, JPG ya da WebP)",
@@ -350,4 +351,4 @@ export const labels: Record<string, string> = {
 export const labelOf = (key: string | number) => (typeof key === "number" ? `${key + 1}.` : labels[key] ?? key);
 
 // Keys whose texts are file or image addresses: they get an upload button.
-export const fileKeys = new Set(["eventLogo", "cover", "photo", "posterImage", "posterPdf", "abstractTemplateUrl", "image", "logo"]);
+export const fileKeys = new Set(["eventLogo", "eventLogoDark", "cover", "photo", "posterImage", "posterPdf", "abstractTemplateUrl", "image", "logo"]);
