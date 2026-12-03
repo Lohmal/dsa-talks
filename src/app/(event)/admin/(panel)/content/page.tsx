@@ -1,6 +1,6 @@
 import { RotateCcw } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
-import { adminEdition, conferenceContent, editionPath, eventContent } from "@/lib/editions";
+import { adminEdition, conferenceContent, contentVersion, editionPath, eventContent } from "@/lib/editions";
 import { localize } from "@/lib/bilingual";
 import { conferenceDefaults } from "@/confdsa/content";
 import { eventDefaults } from "@/content/event";
@@ -30,6 +30,7 @@ export default async function ContentPage() {
       />
       <ContentEditor
         key={edition.id}
+        version={contentVersion(edition.content)}
         initial={JSON.parse(JSON.stringify(content))}
         defaults={JSON.parse(JSON.stringify(defaults))}
         pageLabels={pageLabels as Record<string, string>}

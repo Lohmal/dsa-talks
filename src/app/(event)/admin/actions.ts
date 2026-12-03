@@ -8,7 +8,7 @@ import { z } from "zod";
 import { signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
-import { ADMIN_EDITION_COOKIE, adminEdition, conferenceContent, emailDomains, eventContent, getEdition } from "@/lib/editions";
+import { ADMIN_EDITION_COOKIE, adminEdition, conferenceContent, contentVersion, emailDomains, eventContent, getEdition } from "@/lib/editions";
 import { seedQuestions } from "@/lib/bootstrap";
 import { eventDefaults } from "@/content/event";
 import { fromIstanbul } from "@/lib/time";
@@ -396,9 +396,17 @@ export async function saveContent(_: ActionState, formData: FormData) {
   // even when the defaults in the code change later.
   const clean = Object.fromEntries(Object.entries(content).filter(([key]) => CONTENT_KEYS.includes(key)));
   const edition = await adminEdition();
+  // shortcut: check and write are two steps; two saves in the same millisecond could still both
+  // pass. Enough for a few admins; a version field updated with a filter would close it.
+  if (text(formData, "version") !== contentVersion(edition.content)) {
+    return fail(
+      "Bu yılın içeriği siz sayfayı açtıktan sonra başka bir yerde değişti (başka bir sekme ya da yönetici). Üzerine yazmamak için kaydedilmedi: değişikliklerinizi not alın, sayfayı yenileyin ve yeniden yapın.",
+    );
+  }
   await db.edition.update({ where: { id: edition.id }, data: { content: clean } });
   revalidatePath("/", "layout");
-  return ok(`${edition.event.name} ${edition.year} içeriği kaydedildi.`);
+  revalidatePath("/admin", "layout");
+  return { ok: true, message: `${edition.event.name} ${edition.year} içeriği kaydedildi.`, version: contentVersion(clean) };
 }
 
 // Back to the defaults of the code (everything saved for this year is dropped).

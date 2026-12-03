@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import type { Edition, Event } from "@prisma/client";
@@ -82,6 +83,12 @@ export function surveyTitle(edition: EditionWithEvent) {
       .join(" ");
   return `${words(survey.tr, "tr")} – ${words(survey.en, "en")} | ${edition.event.name}`;
 }
+
+// A short fingerprint of a year's saved content. The content editor sends back the one it was
+// opened with, so a save that would overwrite changes made meanwhile (another tab, another
+// admin) is refused instead.
+export const contentVersion = (content: unknown) =>
+  createHash("sha1").update(JSON.stringify(content ?? null)).digest("hex");
 
 // Whether answering this year's survey gives a certificate (on unless switched off; never when
 // the survey is anonymous).

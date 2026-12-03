@@ -77,17 +77,20 @@ type Ctx = {
 
 export default function ContentEditor({
   initial,
+  version: openedVersion,
   defaults,
   pageLabels,
   saveAction,
 }: {
   initial: Json;
+  version: string; // of the saved content this editor started from (contentVersion)
   defaults: Json;
   pageLabels: Record<string, string>;
   saveAction: FormAction;
 }) {
   const [content, setContent] = useState<Json>(initial);
   const [saved, setSaved] = useState(() => JSON.stringify(initial));
+  const [version, setVersion] = useState(openedVersion);
   const serialized = JSON.stringify(content);
   const dirty = serialized !== saved;
   const tabs = isObject(content) ? Object.keys(content) : [];
@@ -107,7 +110,10 @@ export default function ContentEditor({
 
   const save: FormAction = async (state, formData) => {
     const result = await saveAction(state, formData);
-    if (result?.ok) setSaved(String(formData.get("content")));
+    if (result?.ok) {
+      setSaved(String(formData.get("content")));
+      if (result.version) setVersion(result.version);
+    }
     return result;
   };
 
@@ -140,6 +146,7 @@ export default function ContentEditor({
         </p>
         <ActionForm action={save} className="flex flex-col items-end">
           <input type="hidden" name="content" value={serialized} />
+          <input type="hidden" name="version" value={version} />
           <SubmitButton>Kaydet</SubmitButton>
         </ActionForm>
       </div>

@@ -7,7 +7,8 @@ import { buttonClass, type buttonTones } from "./ui";
 
 // Interactive form parts of the admin panel (server actions with pending and result states).
 
-export type ActionState = { ok: boolean; message: string } | null;
+// version: the content editor's save answers with the new version of the saved content.
+export type ActionState = { ok: boolean; message: string; version?: string } | null;
 export type FormAction = (state: ActionState, formData: FormData) => Promise<ActionState>;
 
 export function SubmitButton({
