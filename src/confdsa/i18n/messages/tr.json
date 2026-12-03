@@ -441,5 +441,75 @@
     "next": "Sonraki",
     "play": "Videoyu oynat",
     "download": "Orijinalini indir"
+  },
+  "survey": {
+    "metaTitle": "Etkinlik Memnuniyet Anketi",
+    "title": "ETKİNLİK MEMNUNİYET ANKETİ",
+    "intro": "Anketi doldurun; katılım sertifikanız hemen hazırlansın ve e-posta adresinize gönderilsin.",
+    "info": {
+      "eventName": "Etkinlik Adı",
+      "speaker": "Konuşmacı Adı Soyadı",
+      "talk": "Konuşma Konusu",
+      "dateTime": "Etkinlik Tarihi ve Saati",
+      "venue": "Etkinlik Yeri"
+    },
+    "you": "Bilgileriniz",
+    "name": "Ad Soyad",
+    "namePlaceholder": "Örn. Ayşe Yılmaz",
+    "nameHint": "Adınız sertifikada tam olarak bu şekilde yazılır.",
+    "email": "E-posta",
+    "emailPlaceholder": "ad@ornek.com",
+    "emailHint": "Sertifikanız bu adrese gönderilir.",
+    "evaluation": "Değerlendirme",
+    "scaleHint": "Her ifade için bir seçenek işaretleyin.",
+    "scale": {
+      "1": "Kesinlikle katılmıyorum",
+      "2": "Katılmıyorum",
+      "3": "Ne katılıyorum ne katılmıyorum",
+      "4": "Katılıyorum",
+      "5": "Kesinlikle katılıyorum"
+    },
+    "optional": "İsteğe bağlı",
+    "commentPlaceholder": "Görüş ve önerilerinizi buraya yazabilirsiniz…",
+    "privacy": "Bilgileriniz yalnızca sertifikanızın gönderilmesi ve etkinliğin değerlendirilmesi için kullanılır.",
+    "submit": "Gönder ve sertifikamı al",
+    "submitting": "Gönderiliyor…",
+    "errors": {
+      "invalid": "Lütfen işaretli alanları kontrol edin ve zorunlu soruların hepsini yanıtlayın.",
+      "name": "Lütfen adınızı ve soyadınızı yazın.",
+      "email": "Lütfen geçerli bir e-posta adresi yazın.",
+      "closed": "Anket az önce kapandığı için yanıtlarınız kaydedilemedi.",
+      "duplicate": "Bu e-posta adresiyle anket zaten doldurulmuş.",
+      "duplicateSession": "Bu e-posta adresiyle bu konuşmanın anketi zaten doldurulmuş.",
+      "server": "Bir sorun oluştu. Lütfen biraz sonra tekrar deneyin.",
+      "domain": "Bu anket yalnızca {domains} uzantılı e-posta adresleriyle doldurulabilir."
+    },
+    "closedTitle": "Kayıt süresi sona erdi",
+    "closedText": "Anket artık yanıt kabul etmiyor. İlginiz için teşekkür ederiz.",
+    "waitingTitle": "Anket şu anda açık değil",
+    "waitingText": "Anket her konuşma sırasında açılır. Lütfen konuşma başladığında tekrar gelin.",
+    "next": "Sıradaki konuşma",
+    "successTitle": "Teşekkürler!",
+    "successText": "Yanıtlarınız kaydedildi, sertifikanız hazır.",
+    "emailSent": "Sertifikanız birkaç dakika içinde {email} adresine de e-postayla gönderilecek.",
+    "download": "Sertifikayı indir (PDF)",
+    "certificateNo": "Sertifika no.",
+    "backHome": "{event} sayfasına dön",
+    "multiHint": "Birden fazla seçebilirsiniz.",
+    "otherLabel": "Diğer konular",
+    "otherPlaceholder": "Görmek istediğiniz başka konular varsa yazın…",
+    "noCertificate": {
+      "intro": "Görüşleriniz etkinliği geliştirmemize yardımcı olur. Anketi doldurduğunuz için şimdiden teşekkür ederiz.",
+      "nameHint": "Adınızı ve soyadınızı yazın.",
+      "emailHint": "Yanıtınızı tanımamız için; başka bir amaçla kullanılmaz.",
+      "privacy": "Bilgileriniz yalnızca etkinliğin değerlendirilmesi için kullanılır.",
+      "submit": "Gönder",
+      "successText": "Yanıtlarınız kaydedildi. Katılımınız ve görüşleriniz için teşekkür ederiz."
+    },
+    "anonymous": {
+      "note": "Bu anket anonimdir: adınız sorulmaz. E-posta adresiniz yalnızca herkesin bir kez yanıt verebilmesi için kullanılır ve geri çözülemeyecek biçimde saklanır; kimin hangi yanıtı verdiği görülemez.",
+      "emailHint": "Yalnızca bir kez yanıt verebilmeniz için; açık olarak saklanmaz."
+    },
+    "domainHint": "Yalnızca {domains} uzantılı adresler kabul edilir."
   }
 }

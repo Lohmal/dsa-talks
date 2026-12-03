@@ -3,7 +3,7 @@ import EventFrame from "@/components/EventFrame";
 import SurveyView from "@/components/survey/SurveyView";
 import type { SurveyProps } from "@/components/survey/types";
 import { eventDefaults } from "@/content/event";
-import { certificatesOn, editionPath, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
+import { certificatesOn, conferenceContent, editionPath, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
 import { getQuestions, getSurveyState } from "@/lib/survey";
 import { formatRange } from "@/lib/time";
 import { sessionTalks, speakerNames, type TalkData } from "@/lib/talks";
@@ -12,8 +12,9 @@ const range = (start: Date, end: Date) => ({ tr: formatRange(start, end, "tr"), 
 const toSurveyTalks = (talks: TalkData[]) =>
   talks.map((talk) => ({ speaker: talk.speaker, title: { tr: talk.titleTr, en: talk.titleEn } }));
 
-// The texts around the survey: an event year brings its own; a conference year borrows the
-// event template's survey texts with its own name.
+// The texts around the survey: an event year brings its own; a conference year shows its own
+// survey texts (İçerik → Metinler → Anket of the conference) in the event template's survey
+// design, with its own name.
 function frameOf(edition: EditionWithEvent) {
   if (edition.event.template === "EVENT") {
     return { content: eventContent(edition), base: edition.event.surveyOnly ? "/" : editionPath(edition) };
@@ -21,7 +22,8 @@ function frameOf(edition: EditionWithEvent) {
   const content = eventDefaults();
   const name = { tr: edition.eventName, en: edition.eventName };
   const messages = content.messages as { meta: Record<string, unknown> };
-  return { content: { ...content, messages: { ...messages, meta: { ...messages.meta, name } } }, base: "/" };
+  const survey = (conferenceContent(edition).messages as { survey: unknown }).survey;
+  return { content: { ...content, messages: { ...messages, meta: { ...messages.meta, name }, survey } }, base: "/" };
 }
 
 // The "Etkinlik Memnuniyet Anketi" of one event year. Reached by QR code only. Whether the
