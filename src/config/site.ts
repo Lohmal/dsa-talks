@@ -1,6 +1,10 @@
 // Event details outside the texts (src/i18n/messages/*.json). Defaults; the admin panel
 // can change them per year.
 export const site = {
+  // The logos in the top bar, left to right (image + description for screen readers); an empty
+  // list shows none. eventLogo: shown instead of the event's name in letters; empty: the name.
+  logos: [{ image: "/images/atu-logo.png", alt: "ATÜ" }],
+  eventLogo: "",
   // As on the speaker posters.
   websiteUrl: "https://confdsa.atu.edu.tr",
   email: "confdsa@atu.edu.tr",

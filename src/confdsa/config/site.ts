@@ -1,6 +1,10 @@
 // Conference details outside the texts (../i18n/messages/*.json). These are the defaults;
 // the admin panel can change all of them per year.
 export const site = {
+  // The logos in the top bar and the footer, left to right (image + description for screen
+  // readers); an empty list shows none. showWordmark: "ConfDSA <year>" in letters beside them.
+  logos: [{ image: "/brand/logo-192.png", alt: "CONFDSA" }],
+  showWordmark: true,
   url: "https://confdsa.atu.edu.tr",
   email: "confdsa@atu.edu.tr",
   // Instagram account name; empty hides it.

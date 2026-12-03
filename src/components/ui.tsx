@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { MotionConfig, motion } from "motion/react";
 import { locales, useLanguage } from "@/i18n/LanguageProvider";
 import { splitName } from "@/lib/eventName";
@@ -63,14 +62,24 @@ export function Wordmark({ light = false, className = "" }: { light?: boolean; c
   );
 }
 
-// The university's logo, a thin rule, then the wordmark: the brand in the top bars.
+// The brand in the top bars: the year's logos (İçerik → Bilgiler ve bağlantılar), a thin rule,
+// then the event's logo or its name in letters.
 export function Brand() {
-  const { m } = useLanguage();
+  const { m, site } = useLanguage();
+  const logos = site.logos.filter((logo) => logo.image);
   return (
     <span className="flex items-center gap-3">
-      <Image src="/images/atu-logo.png" alt={m.meta.universityShort} width={212} height={204} priority className="h-12 w-auto sm:h-14" />
-      <span aria-hidden className="h-9 w-px bg-line" />
-      <Wordmark />
+      {logos.map((logo, index) => (
+        // eslint-disable-next-line @next/next/no-img-element -- a file of the site or an uploaded logo
+        <img key={index} src={logo.image} alt={logo.alt} className="h-12 w-auto max-w-32 object-contain sm:h-14" />
+      ))}
+      {logos.length > 0 && <span aria-hidden className="h-9 w-px bg-line" />}
+      {site.eventLogo ? (
+        // eslint-disable-next-line @next/next/no-img-element -- an uploaded logo
+        <img src={site.eventLogo} alt={m.meta.name} className="h-10 w-auto max-w-48 object-contain sm:h-12" />
+      ) : (
+        <Wordmark />
+      )}
     </span>
   );
 }
