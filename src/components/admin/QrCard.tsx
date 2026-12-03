@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Check, Copy, Download, ImageDown } from "lucide-react";
+import { splitName } from "@/lib/eventName";
 import { Card, buttonClass, inputClass } from "./ui";
 
 const NAVY = "#13224b";
@@ -35,9 +36,8 @@ async function posterPng(url: string, name: string) {
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.font = `900 96px ${font}`;
-  // The event name as on the site: "DSA" + "Talks", otherwise the first word in red.
-  const split = name.startsWith("DSA") ? 3 : name.indexOf(" ") < 0 ? name.length : name.indexOf(" ");
-  const [head, tail] = [name.slice(0, split), name.slice(split)];
+  // The event name as on the site (lib/eventName.ts).
+  const [head, tail] = splitName(name);
   const headWidth = ctx.measureText(head).width;
   const left = (width - headWidth - ctx.measureText(tail).width) / 2;
   ctx.textAlign = "left";

@@ -3,17 +3,52 @@
 import Image from "next/image";
 import { MotionConfig, motion } from "motion/react";
 import { locales, useLanguage } from "@/i18n/LanguageProvider";
+import { splitName } from "@/lib/eventName";
 
 export function Container({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return <div className={`mx-auto w-full max-w-7xl px-5 sm:px-8 ${className}`}>{children}</div>;
 }
 
-// The event name in two colours, like "DSATalks" on the poster: "DSA" + "Talks", otherwise the
-// first word + the rest.
-export function splitName(name: string): [string, string] {
-  if (name.startsWith("DSA")) return ["DSA", name.slice(3)];
-  const space = name.indexOf(" ");
-  return space < 0 ? [name, ""] : [name.slice(0, space), name.slice(space)];
+// The red band at the top of the event template's inner pages (committees, album, survey,
+// certificate check, KVKK), as on the poster. narrow: the survey pages' band, whose content
+// overlaps it from below.
+export function PageBand({
+  eyebrow,
+  title,
+  intro,
+  narrow = false,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  intro?: string;
+  narrow?: boolean;
+  children?: React.ReactNode;
+}) {
+  return (
+    <section
+      className={`relative overflow-hidden bg-[linear-gradient(115deg,#e41f35_0%,#d7182a_45%,#ab1022_100%)] text-white ${
+        narrow ? "pb-28 pt-12 sm:pt-16" : "py-14 sm:py-20"
+      }`}
+    >
+      <svg aria-hidden viewBox="0 0 600 600" className="absolute -right-48 -top-40 size-152 opacity-60">
+        {[120, 200, 280].map((r) => (
+          <circle key={r} cx="300" cy="300" r={r} fill="none" stroke="white" strokeOpacity="0.14" />
+        ))}
+      </svg>
+      <Container className={`relative ${narrow ? "max-w-3xl" : ""}`}>
+        <p className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.38em] text-white/85">
+          <span aria-hidden className="h-0.5 w-8 bg-white" />
+          {eyebrow}
+        </p>
+        <h1 className={`mt-4 font-black ${narrow ? "text-3xl tracking-[-0.02em] sm:text-5xl" : "text-4xl tracking-[-0.03em] sm:text-6xl"}`}>
+          {title}
+        </h1>
+        {intro && <p className={`${narrow ? "mt-4" : "mt-3"} max-w-2xl text-white/85 sm:text-lg`}>{intro}</p>}
+        {children}
+      </Container>
+    </section>
+  );
 }
 
 // The event name set in the poster's colours; stands in for a logo.

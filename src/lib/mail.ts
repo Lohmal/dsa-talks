@@ -1,6 +1,7 @@
 import "server-only";
 import nodemailer from "nodemailer";
 import { certificateFileName } from "./certificate";
+import { splitName } from "./eventName";
 
 // SMTP comes from .env: Google Workspace (smtp.gmail.com) with the app password of
 // confdsa@atu.edu.tr. Leaving SMTP_USER empty sends without logging in (IP-based relay).
@@ -33,11 +34,10 @@ export type MailTexts = {
   footer: string;
 };
 
-// The event name at the top of the e-mail: "DSATalks" as "DSA" + "Talks", otherwise the first
-// word in red and the rest in navy, like the site's wordmark.
+// The event name at the top of the e-mail in the site's two colours (lib/eventName.ts).
 function wordmark(event: string) {
-  const split = event.startsWith("DSA") ? 3 : event.indexOf(" ") < 0 ? event.length : event.indexOf(" ");
-  return `<span style="color:#d7182a">${escape(event.slice(0, split))}</span><span style="color:#13224b">${escape(event.slice(split))}</span>`;
+  const [head, tail] = splitName(event);
+  return `<span style="color:#d7182a">${escape(head)}</span><span style="color:#13224b">${escape(tail)}</span>`;
 }
 
 const escape = (value: string) =>

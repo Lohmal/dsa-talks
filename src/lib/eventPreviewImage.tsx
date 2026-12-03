@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { localize } from "@/lib/bilingual";
 import { eventContent, findEdition } from "@/lib/editions";
+import { splitName } from "@/lib/eventName";
 import type { Messages } from "@/i18n/LanguageProvider";
 
 // Link preview for WhatsApp, LinkedIn, X…: the poster's red band in 1200×630, with the name,
@@ -20,9 +21,8 @@ export async function eventPreviewImage(slug: string, year?: string) {
   if (!edition || edition.event.template !== "EVENT" || edition.event.surveyOnly) return new Response("Not found", { status: 404 });
   const m = localize<Messages>(eventContent(edition).messages, "en");
   const name = m.meta.name;
-  // Two colours as on the poster: "DSA" + "Talks", otherwise the first word + the rest.
-  const space = name.indexOf(" ");
-  const [head, tail] = name.startsWith("DSA") ? ["DSA", name.slice(3)] : space < 0 ? [name, ""] : [name.slice(0, space), name.slice(space)];
+  // Two colours as on the poster (lib/eventName.ts).
+  const [head, tail] = splitName(name);
   const [black, bold, medium] = await Promise.all(
     ["Poppins-Black.ttf", "Poppins-Bold.ttf", "Poppins-Medium.ttf"].map((file) => readFile(join(fonts, file))),
   );

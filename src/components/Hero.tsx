@@ -3,7 +3,8 @@
 import { MotionConfig, motion } from "motion/react";
 import { ArrowDown, CalendarDays, Clock, MapPin } from "lucide-react";
 import Constellation from "./Constellation";
-import { Container, splitName } from "./ui";
+import { Container } from "./ui";
+import { splitName } from "@/lib/eventName";
 import { useLanguage } from "@/i18n/LanguageProvider";
 
 const EASE = [0.22, 1, 0.36, 1] as const;

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
-import { ADMIN_EDITION_COOKIE, adminEdition, conferenceContent, eventContent, getEdition } from "@/lib/editions";
+import { ADMIN_EDITION_COOKIE, adminEdition, conferenceContent, emailDomains, eventContent, getEdition } from "@/lib/editions";
 import { seedQuestions } from "@/lib/bootstrap";
 import { eventDefaults } from "@/content/event";
 import { fromIstanbul } from "@/lib/time";
@@ -68,15 +68,13 @@ export async function setCertificates(_: ActionState, formData: FormData) {
   return ok(`Sertifika açıldı; sertifikasız kalan ${count} kişinin sertifikası sırayla gönderiliyor.`);
 }
 
-// Who may answer the chosen year's survey: anonymously or not, and from which e-mail domains.
-// The participant fields of a form ("emailDomains", "anonymous") as the fields of a year, or the
-// error to show. An anonymous survey keeps no address to send a certificate to.
+// Who may answer a year's survey: the participant fields of a form ("emailDomains", "anonymous")
+// as the fields of the year, or the error to show. An anonymous survey keeps no address to send a
+// certificate to.
 function participantsOf(formData: FormData): { error: string } | { data: { anonymous: boolean; emailDomains: string; certificates?: false } } {
   const anonymous = formData.get("anonymous") === "on";
-  const domains = text(formData, "emailDomains")
-    .split(/[\s,;]+/)
-    .map((domain) => domain.trim().replace(/^@/, "").toLowerCase())
-    .filter(Boolean);
+  // The same parsing the survey uses when it checks an address.
+  const domains = emailDomains({ emailDomains: text(formData, "emailDomains") });
   const bad = domains.find((domain) => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain));
   if (bad) return { error: `“${bad}” bir e-posta uzantısı değil (örnek: ogr.atu.edu.tr).` };
   return { data: { anonymous, emailDomains: domains.join(", "), ...(anonymous && { certificates: false as const }) } };
