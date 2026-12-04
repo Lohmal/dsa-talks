@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { certificateIssuable } from "@/lib/editions";
+import { certificateIssuable, certificatesOn } from "@/lib/editions";
 import { requireAdmin } from "@/lib/admin";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Mail, Trash2 } from "lucide-react";
@@ -26,6 +26,8 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
   const { id } = await params;
   const response = /^[a-f0-9]{24}$/.test(id) ? await db.response.findUnique({ where: { id } }) : null;
   if (!response) notFound();
+  const edition = await db.edition.findUnique({ where: { id: response.editionId } });
+  const certificates = !!edition && certificatesOn(edition);
 
   const avg = responseAverage(response);
   const certificate = `/api/certificate/${response.certificateToken}`;
@@ -149,13 +151,16 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
               </p>
             )}
             {response.emailStatus === "held" && (
-              <p className="mt-2 text-xs text-muted">Bu kişi anketi sertifika kapalıyken doldurdu; sertifikası yok.</p>
+              <p className="mt-2 text-xs text-muted">
+                Bu kişi anketi sertifika kapalıyken doldurdu; sertifikası yok.
+                {!certificates && " Sertifika bu yıl için kapalı; vermek için önce Anket Ayarları → Sertifika'dan açın."}
+              </p>
             )}
             {response.emailError && <p className="mt-3 wrap-break-word text-xs text-brand">{response.emailError}</p>}
             {response.emailStatus === "anonymous" && (
               <p className="mt-2 text-xs text-muted">Anket anonim; kimin yanıtı olduğu bilinmiyor, sertifika verilemez.</p>
             )}
-            {response.emailStatus !== "anonymous" && (
+            {response.emailStatus !== "anonymous" && certificates && (
             <ActionForm action={resendCertificate} className="mt-4">
               <input type="hidden" name="id" value={response.id} />
               <SubmitButton

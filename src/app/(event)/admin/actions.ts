@@ -8,7 +8,7 @@ import { z } from "zod";
 import { signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
-import { ADMIN_EDITION_COOKIE, adminEdition, conferenceContent, contentVersion, emailDomains, eventContent, getEdition } from "@/lib/editions";
+import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, emailDomains, eventContent, getEdition } from "@/lib/editions";
 import { seedQuestions } from "@/lib/bootstrap";
 import { eventDefaults } from "@/content/event";
 import { fromIstanbul } from "@/lib/time";
@@ -368,6 +368,12 @@ export async function resendCertificate(_: ActionState, formData: FormData) {
   const id = objectId.safeParse(text(formData, "id"));
   const response = id.success ? await db.response.findUnique({ where: { id: id.data } }) : null;
   if (!response) return fail("Yanıt bulunamadı.");
+  if (response.emailStatus === "anonymous") return fail("Anonim yanıta sertifika verilemez.");
+  // Certificates off for the year: nobody gets one, not even by hand.
+  const edition = await db.edition.findUnique({ where: { id: response.editionId } });
+  if (!edition || !certificatesOn(edition)) {
+    return fail("Bu yıl için sertifika kapalı. Önce Anket Ayarları → Sertifika'dan açın.");
+  }
   await queueCertificateMail(response.id);
   return ok(`Sertifika ${response.email} adresine gönderilmek üzere sıraya alındı.`);
 }
