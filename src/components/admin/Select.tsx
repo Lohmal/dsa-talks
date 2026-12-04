@@ -82,9 +82,13 @@ export default function Select({
       const below = window.innerHeight - box.bottom - 12;
       const above = box.top - 12;
       const up = below < 240 && above > below;
+      // A button on the right half of the screen opens its list towards the left.
+      const fromRight = box.left > window.innerWidth / 2;
       setPlace({
-        left: box.left,
-        width: box.width,
+        ...(fromRight ? { right: window.innerWidth - box.right } : { left: box.left }),
+        minWidth: box.width,
+        width: "max-content",
+        maxWidth: (fromRight ? box.right : window.innerWidth - box.left) - 8,
         maxHeight: Math.min(288, up ? above : below),
         ...(up ? { bottom: window.innerHeight - box.top + 6 } : { top: box.bottom + 6 }),
       });

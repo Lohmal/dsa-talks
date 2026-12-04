@@ -31,7 +31,8 @@ export default function SearchBox({ defaultValue }: { defaultValue: string }) {
         <input
           name="q"
           defaultValue={defaultValue}
-          placeholder="Ad, e-posta veya sertifika no ile ara"
+          placeholder="Ad, e-posta, sertifika no"
+          aria-label="Ad, e-posta veya sertifika numarasıyla ara"
           className={`${inputClass} pl-9`}
         />
       </div>
