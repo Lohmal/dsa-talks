@@ -99,12 +99,12 @@ export async function setMode(_: ActionState, formData: FormData) {
 
 const eventInfo = z.object({
   eventName: z.string().min(2, "Etkinlik adı gerekli."),
-  speakersText: z.string().min(2, "Konuşmacılar alanı gerekli."),
-  eventDateTr: z.string().min(2, "Tarih (TR) gerekli."),
-  eventDateEn: z.string().min(2, "Tarih (EN) gerekli."),
-  venueTr: z.string().min(2, "Yer (TR) gerekli."),
-  venueEn: z.string().min(2, "Yer (EN) gerekli."),
-  certificateDate: z.string().min(2, "Sertifika tarihi gerekli."),
+  speakersText: z.string().max(300),
+  eventDateTr: z.string().max(200),
+  eventDateEn: z.string().max(200),
+  venueTr: z.string().max(200),
+  venueEn: z.string().max(200),
+  certificateDate: z.string().max(200),
   // An uploaded file (/uploads/...) or a file of the site (/images/...); empty: the default.
   certificateLogo: z
     .string()
@@ -117,8 +117,22 @@ export async function saveEventInfo(_: ActionState, formData: FormData) {
   await requireAdmin();
   const parsed = eventInfo.safeParse(Object.fromEntries(Object.keys(eventInfo.shape).map((k) => [k, text(formData, k)])));
   if (!parsed.success) return fail(firstError(parsed.error));
+  const show = {
+    showEventName: formData.get("showEventName") === "on",
+    showSpeaker: formData.get("showSpeaker") === "on",
+    showDateTime: formData.get("showDateTime") === "on",
+    showVenue: formData.get("showVenue") === "on",
+  };
+  // A row shown on the survey needs its text; a hidden one may stay empty.
+  const d = parsed.data;
+  const missing = [
+    show.showSpeaker && d.speakersText.length < 2 && "Konuşmacılar",
+    show.showDateTime && (d.eventDateTr.length < 2 || d.eventDateEn.length < 2) && "Tarih ve saat (TR ve EN)",
+    show.showVenue && (d.venueTr.length < 2 || d.venueEn.length < 2) && "Etkinlik yeri (TR ve EN)",
+  ].filter(Boolean);
+  if (missing.length) return fail(`Ankette gösterilecek alanlar boş: ${missing.join(", ")}. Doldurun ya da “Ankette göster” işaretini kaldırın.`);
   const edition = await adminEdition();
-  await db.edition.update({ where: { id: edition.id }, data: parsed.data });
+  await db.edition.update({ where: { id: edition.id }, data: { ...d, ...show } });
   return ok("Etkinlik bilgileri kaydedildi.");
 }
 
@@ -487,7 +501,7 @@ export async function createEvent(_: ActionState, formData: FormData) {
       year,
       content: JSON.parse(JSON.stringify({ ...content, messages, speakers: [] })),
       // A course survey usually gives no certificate; it can be switched on in Anket Ayarları.
-      ...(surveyOnly && { certificates: false }),
+      ...(surveyOnly && { certificates: false, showSpeaker: false, showDateTime: false, showVenue: false }),
       ...participants.data,
       eventName: name,
       speakersText: "",
@@ -542,6 +556,10 @@ export async function createEdition(_: ActionState, formData: FormData) {
         venueEn: source.venueEn,
         certificateDate: source.certificateDate,
         certificateLogo: source.certificateLogo,
+        showEventName: source.showEventName,
+        showSpeaker: source.showSpeaker,
+        showDateTime: source.showDateTime,
+        showVenue: source.showVenue,
       }
     : { eventName: source.event.name, speakersText: "", eventDateTr: "", eventDateEn: "", venueTr: "", venueEn: "", certificateDate: "" };
   const edition = await db.edition.create({

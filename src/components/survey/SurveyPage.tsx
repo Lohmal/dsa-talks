@@ -55,6 +55,12 @@ export default async function SurveyPage({ edition }: { edition: EditionWithEven
         talks: toSurveyTalks(talks),
         dateTime: session ? range(session.startsAt, session.endsAt) : { tr: settings.eventDateTr, en: settings.eventDateEn },
         venue: { tr: settings.venueTr, en: settings.venueEn },
+        show: {
+          eventName: settings.showEventName !== false,
+          speaker: settings.showSpeaker !== false,
+          dateTime: settings.showDateTime !== false,
+          venue: settings.showVenue !== false,
+        },
       },
       questions: questions.map(({ id, type, textTr, textEn, required, options, allowOther }) => ({
         id,

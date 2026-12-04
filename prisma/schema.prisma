@@ -113,6 +113,11 @@ model Edition {
   venueEn         String
   certificateDate String // date line on EVENT mode certificates, e.g. "4–5 November 2026"
   certificateLogo String? // second logo on the certificate (an image address); empty: the event default
+  // Rows of the info table above the survey; missing or true: shown (a course survey hides most).
+  showEventName   Boolean?
+  showSpeaker     Boolean?
+  showDateTime    Boolean?
+  showVenue       Boolean?
   // Whether answering the survey gives a certificate (unset: yes). While off, responses are kept with
   // emailStatus "held": no certificate, no e-mail, until the admin hands them out.
   certificates    Boolean?

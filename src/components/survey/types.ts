@@ -20,6 +20,7 @@ export type SurveyInfo = {
   talks: SurveyTalk[]; // empty in EVENT mode
   dateTime: Bilingual;
   venue: Bilingual;
+  show: { eventName: boolean; speaker: boolean; dateTime: boolean; venue: boolean }; // Anket Ayarları → Etkinlik bilgileri
 };
 
 export type SurveyProps =
