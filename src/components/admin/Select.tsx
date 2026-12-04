@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, Loader2 } from "lucide-react";
 
-export type SelectOption = { value: string; label: string; hint?: string };
+// group: a heading shown above the first option of each group (options of a group come together).
+export type SelectOption = { value: string; label: string; hint?: string; group?: string };
 
 // A styled dropdown in place of the browser's native <select>: a button that opens a list.
 // Works with the keyboard (arrows, Home/End, Enter/Space, Escape) and, with `name`, inside
@@ -62,7 +63,7 @@ export default function Select({
 
   // Keep the highlighted option in view.
   useEffect(() => {
-    if (open) list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+    if (open) list.current?.querySelectorAll('[role="option"]')[active]?.scrollIntoView({ block: "nearest" });
   }, [open, active]);
 
   const choose = (index: number) => {
@@ -156,7 +157,17 @@ export default function Select({
         >
           {options.map((option, index) => {
             const isSelected = index === selectedIndex;
-            return (
+            const heading = option.group && option.group !== options[index - 1]?.group;
+            return [
+              heading && (
+                <li
+                  key={`group-${option.group}`}
+                  role="presentation"
+                  className="px-3 pb-1 pt-3 text-[11px] font-extrabold uppercase tracking-wider text-muted first:pt-1.5"
+                >
+                  {option.group}
+                </li>
+              ),
               <li
                 key={option.value}
                 id={`${id}-${index}`}
@@ -173,8 +184,8 @@ export default function Select({
                   {option.label}
                   {option.hint && <span className="block text-xs font-normal text-muted">{option.hint}</span>}
                 </span>
-              </li>
-            );
+              </li>,
+            ];
           })}
         </ul>
       )}

@@ -49,7 +49,7 @@ const groups = [
   },
 ];
 
-export type EditionChoice = { id: string; label: string };
+export type EditionChoice = { id: string; label: string; group?: string };
 // surveyHref: null for an earlier conference year (only the current one has a survey address).
 // siteHref: null for a survey-only event (no public page).
 export type CurrentEdition = EditionChoice & { siteHref: string | null; surveyHref: string | null };
@@ -250,7 +250,7 @@ function EditionPicker({ editions, current }: { editions: EditionChoice[]; curre
       <Select
         label="Etkinlik ve yıl"
         value={current.id}
-        options={editions.map(({ id, label }) => ({ value: id, label }))}
+        options={editions.map(({ id, label, group }) => ({ value: id, label, group }))}
         loading={pending}
         disabled={pending}
         onChange={(id) =>

@@ -11,9 +11,19 @@ export const metadata: Metadata = {
 export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
   const user = await requireAdmin();
   const [edition, events] = await Promise.all([adminEdition(), listEvents()]);
-  const editions = events.flatMap((event) =>
-    event.editions.map((e) => ({ id: e.id, label: `${event.name} ${e.year}${e.year === event.currentYear ? " (güncel)" : ""}` })),
-  );
+  // Events first, then the survey-only ones (courses), each under its heading in the chooser.
+  // Headings only when there is a survey-only event at all.
+  const grouped = events.some((event) => event.surveyOnly);
+  const group = (event: (typeof events)[number]) => (!grouped ? undefined : event.surveyOnly ? "Ders anketleri" : "Etkinlikler");
+  const editions = [...events]
+    .sort((a, b) => Number(!!a.surveyOnly) - Number(!!b.surveyOnly))
+    .flatMap((event) =>
+      event.editions.map((e) => ({
+        id: e.id,
+        label: `${event.name} ${e.year}${e.year === event.currentYear ? " (güncel)" : ""}`,
+        group: group(event),
+      })),
+    );
 
   return (
     <div className="min-h-svh bg-surface lg:grid lg:grid-cols-[17rem_1fr]">
