@@ -103,7 +103,7 @@ link); CONFDSA also has a `/sponsors` page, published under *Yayındaki sayfalar
   `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (Google Workspace: `smtp.gmail.com`, port 465, an app password).
 - **`/admin`**: the first admin is created when there is none (`ADMIN_EMAIL` / `ADMIN_PASSWORD`, otherwise
   `admin@admin.com` / `admin123`). Sign-in needs the password and a 6-digit code sent by e-mail (only the password
-  while the panel has a single admin, so a fresh installation works before e-mail is set up); 5 wrong
+  while `admin@admin.com` is the only admin, so a fresh installation works before e-mail is set up); 5 wrong
   passwords lock an address for 15 minutes; sessions end after 12 hours or when the password changes.
   **Şifremi unuttum** sends a one-time link (1 hour).
 
