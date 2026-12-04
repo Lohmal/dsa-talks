@@ -43,7 +43,7 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
     for (const stat of course.stats) for (const score of [1, 2, 3, 4, 5] as const) distribution[score] += stat.distribution[score];
     return {
       questionId: course.edition.id,
-      text: `${course.event.name} (${course.responses} yanıt)`,
+      text: course.event.name,
       average: course.average,
       count: course.stats.reduce((n, stat) => n + stat.count, 0),
       distribution,
@@ -94,10 +94,10 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
         <>
           <div className="grid gap-6 xl:grid-cols-2">
             <Card title="Ders bazında ortalama" description="Her dersin bütün puanlı sorularının 5 üzerinden ortalaması">
-              <AverageChart stats={perCourse} />
+              <AverageChart stats={perCourse} unit="puan" />
             </Card>
             <Card title="Puan dağılımı" description="Her derste verilen bütün puanların oranı">
-              <DistributionChart stats={perCourse} />
+              <DistributionChart stats={perCourse} unit="puan" />
             </Card>
           </div>
 

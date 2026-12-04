@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 
+// Result charts as plain rows: the name on top (wrapping on phones, never cut), the bar under it,
+// the number on the right. Hovering or tapping a piece shows its exact numbers (title).
 type Stat = {
   questionId: string;
   text: string;
@@ -13,122 +16,155 @@ type Stat = {
 
 // 5 (strongly agree) in navy through 1 (strongly disagree) in red.
 const SCALE = [
-  { value: 5, label: "5 · Kesinlikle katılıyorum", color: "#13224b" },
-  { value: 4, label: "4 · Katılıyorum", color: "#4a64a8" },
-  { value: 3, label: "3 · Kararsızım", color: "#b9c1d6" },
-  { value: 2, label: "2 · Katılmıyorum", color: "#f08a95" },
-  { value: 1, label: "1 · Kesinlikle katılmıyorum", color: "#d7182a" },
+  { value: 5, label: "Kesinlikle katılıyorum", color: "#13224b", text: "#fff" },
+  { value: 4, label: "Katılıyorum", color: "#4a64a8", text: "#fff" },
+  { value: 3, label: "Kararsızım", color: "#b9c1d6", text: "#13224b" },
+  { value: 2, label: "Katılmıyorum", color: "#f08a95", text: "#13224b" },
+  { value: 1, label: "Kesinlikle katılmıyorum", color: "#d7182a", text: "#fff" },
 ] as const;
 
-const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-// Grows with the rows; a single row stays compact instead of floating in empty space.
-const height = (rows: number) => Math.max(120, rows * 46 + 60);
+const EASE = [0.22, 1, 0.36, 1] as const;
 
-// Question labels take a fixed 270px on wide cards; on phones they shrink and are cut shorter
-// (the tooltip always shows the full question).
-function useLabelAxis() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(800);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  const narrow = width < 560;
-  return { ref, axisWidth: narrow ? Math.round(width * 0.4) : 270, maxChars: narrow ? Math.max(12, Math.round(width / 16)) : 46 };
-}
-
-export function AverageChart({ stats }: { stats: Stat[] }) {
-  const { ref, axisWidth, maxChars } = useLabelAxis();
-  const data = stats.map((stat, index) => ({
-    name: `${index + 1}. ${short(stat.text, maxChars)}`,
-    full: stat.text,
-    average: stat.average === null ? 0 : Number(stat.average.toFixed(2)),
-    count: stat.count,
-  }));
-
+// A bar that grows from the left when the page opens (not when motion is reduced).
+function Grow({
+  share,
+  className,
+  style,
+  title,
+  children,
+}: {
+  share: number;
+  className: string;
+  style?: React.CSSProperties;
+  title?: string;
+  children?: React.ReactNode;
+}) {
+  const reduce = useReducedMotion();
   return (
-    <div ref={ref} style={{ height: height(data.length) }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ left: 8, right: 32, top: 4, bottom: 4 }}>
-          <CartesianGrid horizontal={false} stroke="#e4e8ef" />
-          <XAxis type="number" domain={[0, 5]} ticks={[0, 1, 2, 3, 4, 5]} tick={{ fontSize: 12, fill: "#5b6478" }} />
-          <YAxis
-            type="category"
-            dataKey="name"
-            width={axisWidth}
-            tick={{ fontSize: axisWidth < 200 ? 11 : 12, fill: "#13224b" }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <Tooltip
-            cursor={{ fill: "rgba(19,34,75,0.04)" }}
-            formatter={(value) => [`${value} / 5`, "Ortalama"]}
-            labelFormatter={(_, payload) => payload?.[0]?.payload?.full ?? ""}
-          />
-          <Bar
-            dataKey="average"
-            fill="#d7182a"
-            radius={[0, 6, 6, 0]}
-            barSize={20}
-            label={{ position: "right", fontSize: 12, fontWeight: 700, fill: "#13224b" }}
-          />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <motion.div
+      title={title}
+      className={className}
+      style={{ ...style, width: `${share}%`, transformOrigin: "left" }}
+      initial={reduce ? false : { scaleX: 0 }}
+      animate={{ scaleX: 1 }}
+      transition={{ duration: 0.7, ease: EASE }}
+    >
+      {children}
+    </motion.div>
   );
 }
 
-export function DistributionChart({ stats }: { stats: Stat[] }) {
-  const { ref, axisWidth, maxChars } = useLabelAxis();
-  const data = stats.map((stat, index) => {
-    const row: Record<string, string | number> = { name: `${index + 1}. ${short(stat.text, maxChars)}`, full: stat.text };
-    for (const { value } of SCALE) {
-      row[`r${value}`] = stat.count ? Math.round((stat.distribution[value] / stat.count) * 1000) / 10 : 0;
-      row[`n${value}`] = stat.distribution[value];
-    }
-    return row;
-  });
-
+function Row({ index, name, side, children }: { index?: number; name: string; side: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div ref={ref} style={{ height: height(data.length) + 40 }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" stackOffset="expand" margin={{ left: 8, right: 16, top: 4, bottom: 4 }}>
-          <XAxis type="number" tickFormatter={(v) => `${Math.round(v * 100)}%`} tick={{ fontSize: 12, fill: "#5b6478" }} />
-          <YAxis
-            type="category"
-            dataKey="name"
-            width={axisWidth}
-            tick={{ fontSize: axisWidth < 200 ? 11 : 12, fill: "#13224b" }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <Tooltip
-            cursor={{ fill: "rgba(19,34,75,0.04)" }}
-            labelFormatter={(_, payload) => payload?.[0]?.payload?.full ?? ""}
-            formatter={(value, name, item) => {
-              const key = String(item.dataKey).replace("r", "n");
-              return [`%${value} (${item.payload[key]} kişi)`, name];
-            }}
-          />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          {SCALE.map(({ value, label, color }) => (
-            <Bar key={value} dataKey={`r${value}`} name={label} stackId="a" fill={color} barSize={22}>
-              {/* The share written on its own piece when there is room (10% or more). */}
-              <LabelList
-                dataKey={`r${value}`}
-                position="center"
-                fontSize={11}
-                fontWeight={700}
-                fill={value === 3 ? "#13224b" : "#fff"}
-                formatter={(v) => (Number(v) >= 10 ? `%${Math.round(Number(v))}` : "")}
-              />
-            </Bar>
-          ))}
-        </BarChart>
-      </ResponsiveContainer>
+    <li>
+      <div className="mb-1.5 flex items-start justify-between gap-4">
+        <p className="min-w-0 text-sm font-semibold text-ink">
+          {index !== undefined && <span className="mr-1.5 text-muted">{index}.</span>}
+          {name}
+        </p>
+        <p className="shrink-0 text-sm text-muted">{side}</p>
+      </div>
+      {children}
+    </li>
+  );
+}
+
+// Long lists (many questions or courses) show their first rows and open the rest on request.
+const FIRST = 8;
+function Rows({ children }: { children: React.ReactNode[] }) {
+  const [all, setAll] = useState(false);
+  const hidden = children.length - FIRST;
+  return (
+    <>
+      <ul className="space-y-5">{all || hidden <= 0 ? children : children.slice(0, FIRST)}</ul>
+      {hidden > 0 && (
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          aria-expanded={all}
+          className="mt-5 inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-brand hover:underline"
+        >
+          <ChevronDown className={`size-4 transition-transform duration-200 ${all ? "rotate-180" : ""}`} />
+          {all ? "Daha az göster" : `Tümünü göster (${hidden} daha)`}
+        </button>
+      )}
+    </>
+  );
+}
+
+const Track = ({ children }: { children?: React.ReactNode }) => (
+  <div className="flex h-3 overflow-hidden rounded-full bg-surface ring-1 ring-line">{children}</div>
+);
+
+// unit: what `count` counts ("yanıt" per question; "puan" when a row adds up several questions).
+export function AverageChart({ stats, unit = "yanıt" }: { stats: Stat[]; unit?: string }) {
+  return (
+    <Rows>
+      {stats.map((stat, index) => (
+        <Row
+          key={stat.questionId}
+          index={index + 1}
+          name={stat.text}
+          side={
+            stat.average === null ? (
+              "Yanıt yok"
+            ) : (
+              <>
+                <span className="text-base font-extrabold text-ink">{stat.average.toFixed(2)}</span> / 5
+                <span className="block text-right text-xs">
+                  {stat.count} {unit}
+                </span>
+              </>
+            )
+          }
+        >
+          <Track>
+            {stat.average !== null && (
+              <Grow share={(stat.average / 5) * 100} className="rounded-full bg-brand" title={`${stat.average.toFixed(2)} / 5 · ${stat.count} ${unit}`} />
+            )}
+          </Track>
+        </Row>
+      ))}
+    </Rows>
+  );
+}
+
+export function DistributionChart({ stats, unit = "yanıt" }: { stats: Stat[]; unit?: string }) {
+  return (
+    <div className="space-y-5">
+      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted" aria-label="Renkler">
+        {SCALE.map(({ value, label, color }) => (
+          <li key={value} className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-sm" style={{ background: color }} />
+            {value} · {label}
+          </li>
+        ))}
+      </ul>
+      <Rows>
+        {stats.map((stat, index) => (
+          <Row key={stat.questionId} index={index + 1} name={stat.text} side={`${stat.count} ${unit}`}>
+            <div className="flex h-6 overflow-hidden rounded-lg bg-surface ring-1 ring-line">
+              {stat.count > 0 &&
+                SCALE.map(({ value, label, color, text }) => {
+                  const people = stat.distribution[value];
+                  if (!people) return null;
+                  const share = (people / stat.count) * 100;
+                  return (
+                    <Grow
+                      key={value}
+                      share={share}
+                      className="grid place-items-center text-[11px] font-bold"
+                      style={{ background: color, color: text }}
+                      title={`${value} · ${label}: %${Math.round(share)} (${people} kişi)`}
+                    >
+                      {share >= 10 && `%${Math.round(share)}`}
+                    </Grow>
+                  );
+                })}
+            </div>
+          </Row>
+        ))}
+      </Rows>
     </div>
   );
 }
@@ -137,42 +173,24 @@ type Choice = { respondents: number; options: { label: string; count: number }[]
 
 // Topic preferences: how many people ticked each option, most picked first.
 export function ChoiceChart({ stat }: { stat: Choice }) {
-  const { ref, axisWidth, maxChars } = useLabelAxis();
-  const data = stat.options.map((option) => ({
-    name: short(option.label, maxChars),
-    full: option.label,
-    count: option.count,
-    share: stat.respondents ? Math.round((option.count / stat.respondents) * 100) : 0,
-  }));
-
   return (
-    <div ref={ref} style={{ height: height(data.length) }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ left: 8, right: 48, top: 4, bottom: 4 }}>
-          <CartesianGrid horizontal={false} stroke="#e4e8ef" />
-          <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12, fill: "#5b6478" }} />
-          <YAxis
-            type="category"
-            dataKey="name"
-            width={axisWidth}
-            tick={{ fontSize: axisWidth < 200 ? 11 : 12, fill: "#13224b" }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <Tooltip
-            cursor={{ fill: "rgba(19,34,75,0.04)" }}
-            labelFormatter={(_, payload) => payload?.[0]?.payload?.full ?? ""}
-            formatter={(value, _name, item) => [`${value} kişi (%${item.payload.share})`, "Seçen"]}
-          />
-          <Bar
-            dataKey="count"
-            fill="#13224b"
-            radius={[0, 6, 6, 0]}
-            barSize={20}
-            label={{ position: "right", fontSize: 12, fontWeight: 700, fill: "#13224b" }}
-          />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
+    <Rows>
+      {stat.options.map((option) => {
+        const share = stat.respondents ? Math.round((option.count / stat.respondents) * 100) : 0;
+        return (
+          <Row
+            key={option.label}
+            name={option.label}
+            side={
+              <>
+                <span className="text-base font-extrabold text-ink">{option.count}</span> kişi · %{share}
+              </>
+            }
+          >
+            <Track>{option.count > 0 && <Grow share={share} className="rounded-full bg-ink" title={`${option.count} kişi (%${share})`} />}</Track>
+          </Row>
+        );
+      })}
+    </Rows>
   );
 }
