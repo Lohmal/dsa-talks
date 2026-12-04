@@ -63,12 +63,13 @@ export default async function SettingsPage() {
   const certificates = certificatesOn(settings);
   const suggested = suggestions(settings);
   const responsesOf = (id: string) => counts.find((c) => c.sessionId === id)?._count._all ?? 0;
+  const showTalks = !settings.event.surveyOnly || settings.mode === "SESSION";
 
   return (
     <>
       <PageHeader
         title={`Anket Ayarları · ${settings.event.name} ${settings.year}`}
-        description="Anketin açık olup olmadığını, nasıl yanıt toplanacağını ve konuşmacı oturumlarını buradan yönetin."
+        description={showTalks ? "Anketin açık olup olmadığını, ankette görünen bilgileri, kimlerin yanıt verebileceğini ve konuşmacı oturumlarını buradan yönetin." : "Anketin açık olup olmadığını, ankette görünen bilgileri ve kimlerin yanıt verebileceğini buradan yönetin."}
       />
 
       {/* Talk titles of the site's program, offered as suggestions when adding a time window. */}
@@ -115,7 +116,7 @@ export default async function SettingsPage() {
           </div>
         </Card>
 
-<Card
+        <Card
           title="Sertifika"
           description="Kapalıyken anket yanıt toplamaya devam eder ama sertifika verilmez, e-posta gönderilmez; anket sayfasında da sertifikadan söz edilmez."
         >
@@ -174,131 +175,7 @@ export default async function SettingsPage() {
             )}
           </div>
         </Card>
-
-        <Card
-          title="Katılımcılar"
-          description="Kimin, nasıl yanıt verebileceği. Değişiklik yalnızca bundan sonraki yanıtları etkiler."
-        >
-          <ActionForm action={setParticipants} className="space-y-4">
-            <Field
-              label="Kabul edilen e-posta uzantıları"
-              hint="Boş bırakılırsa her adres kabul edilir. Birden fazlasını virgülle ayırın, örn. ogr.atu.edu.tr, atu.edu.tr"
-            >
-              <input name="emailDomains" defaultValue={emailDomains(settings).join(", ")} placeholder="ogr.atu.edu.tr, atu.edu.tr" className={inputClass} />
-            </Field>
-            <label className="flex items-start gap-3 rounded-xl px-3 py-3 text-sm ring-1 ring-line">
-              <input type="checkbox" name="anonymous" defaultChecked={settings.anonymous === true} className="mt-0.5 size-4 accent-brand" />
-              <span>
-                <span className="block font-bold text-ink">Anonim anket</span>
-                <span className="block text-muted">
-                  Ad soyad sorulmaz. E-posta yalnızca herkesin bir kez yanıt vermesi için kullanılır ve geri çözülemeyecek
-                  biçimde saklanır; panelde ve Excel’de kimin hangi yanıtı verdiği görünmez. Anonim ankette sertifika verilemez.
-                </span>
-              </span>
-            </label>
-            <SubmitButton confirm={settings.anonymous ? undefined : "Anonim anket seçiliyse sertifika kapanır ve bundan sonraki yanıtlarda kim olduğu saklanmaz. Kaydedilsin mi?"}>
-              Kaydet
-            </SubmitButton>
-          </ActionForm>
-        </Card>
-
-        <Card title="Toplama modu" description="Her e-posta adresi kapsam başına bir kez sertifika alır.">
-          <ActionForm action={setMode}>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                {
-                  value: "EVENT",
-                  title: "Toplantı bazında",
-                  text: "Kayıt açık olduğu sürece; her e-posta bir kez.",
-                },
-                {
-                  value: "SESSION",
-                  title: "Konuşmacı bazında",
-                  text: "Yalnızca aşağıdaki oturum saatlerinde; her oturumda bir kez.",
-                },
-              ].map((option) => (
-                <label
-                  key={option.value}
-                  className="relative cursor-pointer rounded-xl p-4 ring-1 ring-line transition has-checked:bg-ink has-checked:text-white has-checked:ring-ink"
-                >
-                  <input
-                    type="radio"
-                    name="mode"
-                    value={option.value}
-                    defaultChecked={settings.mode === option.value}
-                    className="peer sr-only"
-                  />
-                  <span className="block font-extrabold">{option.title}</span>
-                  <span className="mt-1 block text-sm opacity-75">{option.text}</span>
-                </label>
-              ))}
-            </div>
-            <SubmitButton tone="navy" className="mt-4">
-              Modu kaydet
-            </SubmitButton>
-          </ActionForm>
-        </Card>
       </div>
-
-      <Card
-        title="Konuşmacı oturumları"
-        description="Konuşmacı bazında modda anket yalnızca bu saatlerde açılır. Saatler Türkiye saatidir (UTC+3)."
-        actions={settings.mode === "SESSION" ? <Badge tone="green">Kullanımda</Badge> : <Badge>Toplantı bazında modda kullanılmaz</Badge>}
-        padded={false}
-      >
-        {sessions.length > 0 && (
-          <ul className="divide-y divide-line">
-            {sessions.map((session) => {
-              const status = windowStatus(session.startsAt, session.endsAt);
-              return (
-                <li key={session.id} className="px-5 py-4 sm:px-6">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-bold text-ink">{formatRange(session.startsAt, session.endsAt, "tr")}</p>
-                      <ul className="mt-1 space-y-0.5 text-sm">
-                        {sessionTalks(session).map((talk) => (
-                          <li key={talk.speaker + talk.titleTr} className="text-ink">
-                            {talk.titleTr} <span className="text-muted">· {talk.speaker}</span>
-                          </li>
-                        ))}
-                      </ul>
-                      <p className="mt-1 text-xs font-semibold text-muted">{responsesOf(session.id)} yanıt</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {status === "live" && <Badge tone="green">Şu an açık</Badge>}
-                      {status === "upcoming" && <Badge tone="navy">Yaklaşan</Badge>}
-                      {status === "past" && <Badge>Bitti</Badge>}
-                      <ActionForm action={deleteSession}>
-                        <input type="hidden" name="id" value={session.id} />
-                        <SubmitButton
-                          tone="ghost"
-                          size="sm"
-                          confirm="Oturum silinsin mi? Bu oturumda verilen yanıtlar silinmez."
-                        >
-                          <Trash2 className="size-4" />
-                          <span className="sr-only">Sil</span>
-                        </SubmitButton>
-                      </ActionForm>
-                    </div>
-                  </div>
-                  <details className="group mt-2">
-                    <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-sm font-bold text-brand hover:underline">
-                      <Pencil className="size-3.5" /> Düzenle
-                    </summary>
-                    <SessionForm action={updateSession} session={editable(session)} submit="Değişiklikleri kaydet" />
-                  </details>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <div className="border-t border-line bg-surface/60 px-5 py-5 sm:px-6">
-          <p className="flex items-center gap-2 font-extrabold text-ink">
-            <CalendarPlus className="size-4 text-brand" /> Yeni oturum ekle
-          </p>
-          <SessionForm action={createSession} submit="Oturumu ekle" />
-        </div>
-      </Card>
 
       <Card
         title="Etkinlik bilgileri"
@@ -363,6 +240,138 @@ export default async function SettingsPage() {
           </SubmitButton>
         </ActionForm>
       </Card>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card
+          title="Katılımcılar"
+          description="Kimin, nasıl yanıt verebileceği. Değişiklik yalnızca bundan sonraki yanıtları etkiler."
+        >
+          <ActionForm action={setParticipants} className="space-y-4">
+            <Field
+              label="Kabul edilen e-posta uzantıları"
+              hint="Boş bırakılırsa her adres kabul edilir. Birden fazlasını virgülle ayırın, örn. ogr.atu.edu.tr, atu.edu.tr"
+            >
+              <input name="emailDomains" defaultValue={emailDomains(settings).join(", ")} placeholder="ogr.atu.edu.tr, atu.edu.tr" className={inputClass} />
+            </Field>
+            <label className="flex items-start gap-3 rounded-xl px-3 py-3 text-sm ring-1 ring-line">
+              <input type="checkbox" name="anonymous" defaultChecked={settings.anonymous === true} className="mt-0.5 size-4 accent-brand" />
+              <span>
+                <span className="block font-bold text-ink">Anonim anket</span>
+                <span className="block text-muted">
+                  Ad soyad sorulmaz. E-posta yalnızca herkesin bir kez yanıt vermesi için kullanılır ve geri çözülemeyecek
+                  biçimde saklanır; panelde ve Excel’de kimin hangi yanıtı verdiği görünmez. Anonim ankette sertifika verilemez.
+                </span>
+              </span>
+            </label>
+            <SubmitButton confirm={settings.anonymous ? undefined : "Anonim anket seçiliyse sertifika kapanır ve bundan sonraki yanıtlarda kim olduğu saklanmaz. Kaydedilsin mi?"}>
+              Kaydet
+            </SubmitButton>
+          </ActionForm>
+        </Card>
+
+        {/* A survey-only event (e.g. a course) collects once per address; the mode and the talk
+            windows only show if it was switched to talks before. */}
+        {showTalks && (
+          <Card title="Toplama modu" description="Her e-posta adresi kapsam başına bir kez sertifika alır.">
+            <ActionForm action={setMode}>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  {
+                    value: "EVENT",
+                    title: "Toplantı bazında",
+                    text: "Kayıt açık olduğu sürece; her e-posta bir kez.",
+                  },
+                  {
+                    value: "SESSION",
+                    title: "Konuşmacı bazında",
+                    text: "Yalnızca aşağıdaki oturum saatlerinde; her oturumda bir kez.",
+                  },
+                ].map((option) => (
+                  <label
+                    key={option.value}
+                    className="relative cursor-pointer rounded-xl p-4 ring-1 ring-line transition has-checked:bg-ink has-checked:text-white has-checked:ring-ink"
+                  >
+                    <input
+                      type="radio"
+                      name="mode"
+                      value={option.value}
+                      defaultChecked={settings.mode === option.value}
+                      className="peer sr-only"
+                    />
+                    <span className="block font-extrabold">{option.title}</span>
+                    <span className="mt-1 block text-sm opacity-75">{option.text}</span>
+                  </label>
+                ))}
+              </div>
+              <SubmitButton tone="navy" className="mt-4">
+                Modu kaydet
+              </SubmitButton>
+            </ActionForm>
+          </Card>
+        )}
+      </div>
+
+      {showTalks && (
+        <Card
+          title="Konuşmacı oturumları"
+          description="Konuşmacı bazında modda anket yalnızca bu saatlerde açılır. Saatler Türkiye saatidir (UTC+3)."
+          actions={settings.mode === "SESSION" ? <Badge tone="green">Kullanımda</Badge> : <Badge>Toplantı bazında modda kullanılmaz</Badge>}
+          padded={false}
+        >
+          {sessions.length > 0 && (
+            <ul className="divide-y divide-line">
+              {sessions.map((session) => {
+                const status = windowStatus(session.startsAt, session.endsAt);
+                return (
+                  <li key={session.id} className="px-5 py-4 sm:px-6">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-bold text-ink">{formatRange(session.startsAt, session.endsAt, "tr")}</p>
+                        <ul className="mt-1 space-y-0.5 text-sm">
+                          {sessionTalks(session).map((talk) => (
+                            <li key={talk.speaker + talk.titleTr} className="text-ink">
+                              {talk.titleTr} <span className="text-muted">· {talk.speaker}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="mt-1 text-xs font-semibold text-muted">{responsesOf(session.id)} yanıt</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {status === "live" && <Badge tone="green">Şu an açık</Badge>}
+                        {status === "upcoming" && <Badge tone="navy">Yaklaşan</Badge>}
+                        {status === "past" && <Badge>Bitti</Badge>}
+                        <ActionForm action={deleteSession}>
+                          <input type="hidden" name="id" value={session.id} />
+                          <SubmitButton
+                            tone="ghost"
+                            size="sm"
+                            confirm="Oturum silinsin mi? Bu oturumda verilen yanıtlar silinmez."
+                          >
+                            <Trash2 className="size-4" />
+                            <span className="sr-only">Sil</span>
+                          </SubmitButton>
+                        </ActionForm>
+                      </div>
+                    </div>
+                    <details className="group mt-2">
+                      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-sm font-bold text-brand hover:underline">
+                        <Pencil className="size-3.5" /> Düzenle
+                      </summary>
+                      <SessionForm action={updateSession} session={editable(session)} submit="Değişiklikleri kaydet" />
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="border-t border-line bg-surface/60 px-5 py-5 sm:px-6">
+            <p className="flex items-center gap-2 font-extrabold text-ink">
+              <CalendarPlus className="size-4 text-brand" /> Yeni oturum ekle
+            </p>
+            <SessionForm action={createSession} submit="Oturumu ekle" />
+          </div>
+        </Card>
+      )}
     </>
   );
 }
