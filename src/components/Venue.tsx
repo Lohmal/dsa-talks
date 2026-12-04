@@ -4,12 +4,11 @@ import { setConsent, useConsent } from "@/lib/consent";
 import { CalendarDays, Globe, Mail, Map as MapIcon, MapPin, Navigation, type LucideIcon } from "lucide-react";
 import { Container, FadeIn, SectionHeading } from "./ui";
 import { useLanguage } from "@/i18n/LanguageProvider";
+import { mapLinks } from "@/lib/map";
 
 export default function Venue() {
   const { m, locale, site } = useLanguage();
-  const query = encodeURIComponent(site.mapQuery);
-  const mapSrc = `https://maps.google.com/maps?q=${query}&hl=${locale}&z=16&output=embed`;
-  const directions = `https://www.google.com/maps/dir/?api=1&destination=${query}`;
+  const { embed: mapSrc, directions } = mapLinks(site.mapQuery, locale);
   const details: { icon: LucideIcon; label: string; value: string; href?: string }[] = [
     { icon: MapPin, label: m.venue.addressLabel, value: m.meta.address },
     { icon: CalendarDays, label: m.venue.dateLabel, value: `${m.meta.dateRange} · ${m.meta.weekdays}` },

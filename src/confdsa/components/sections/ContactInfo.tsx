@@ -12,10 +12,11 @@ import {
 import { useLanguage } from "@/confdsa/i18n/LanguageProvider";
 import { socialIcons } from "@/components/SocialIcon";
 import { socialLinks } from "@/lib/social";
+import { mapLinks } from "@/lib/map";
 
 export default function ContactInfo() {
-  const { m, site } = useLanguage();
-  const mapQuery = encodeURIComponent(site.mapQuery);
+  const { m, site, locale } = useLanguage();
+  const map = mapLinks(site.mapQuery, locale);
   const mailto = `mailto:${site.email}?subject=${encodeURIComponent(m.home.emailSubject)}`;
 
   const details = [
@@ -88,7 +89,7 @@ export default function ContactInfo() {
         <FadeIn delay={0.1} className="flex min-h-105 flex-col overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-navy/5">
           <iframe
             title={`${m.contact.mapTitle}: ${m.meta.university}`}
-            src={`https://www.google.com/maps?q=${mapQuery}&output=embed`}
+            src={map.embed}
             loading="lazy"
             referrerPolicy="no-referrer-when-downgrade"
             className="min-h-85 w-full flex-1 border-0"
@@ -101,7 +102,7 @@ export default function ContactInfo() {
               </p>
             </div>
             <Button
-              href={`https://www.google.com/maps/dir/?api=1&destination=${mapQuery}`}
+              href={map.directions}
               external
               className="rounded-lg"
             >

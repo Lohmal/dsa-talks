@@ -122,7 +122,8 @@ export const labels: Record<string, string> = {
   facebook: "Facebook adresi (https://…; boşsa görünmez)",
   universityUrl: "Üniversite web adresi",
   departmentUrl: "Bölüm web adresi",
-  mapQuery: "Harita araması (Google Haritalar)",
+  mapQuery:
+    "Harita konumu. En doğrusu: Google Haritalar'da yeri açın → Paylaş → Haritayı yerleştir → HTML'yi kopyala ve buraya yapıştırın. Ya da koordinat yazın (sağ tık → ilk satır, örn. 36.9914, 35.3308). Yalnızca ad yazılırsa Google tahmin eder ve yanlış yeri gösterebilir.",
   showAbstractTemplate: "Özet gönderimi: “Özet Şablonu” kartı görünsün",
   abstractTemplateUrl: "Özet şablonu dosyası (Word ya da PDF; boşsa “Yakında”)",
   showCmt: "Özet gönderimi: “CMT ile Gönder” kartı görünsün",
