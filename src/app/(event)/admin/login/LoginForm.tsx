@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, LogIn, RotateCw, ShieldCheck } from "lucide-react";
 import { inputClass } from "@/components/admin/ui";
 import { login, type LoginState } from "./actions";
+import CodeInput from "./CodeInput";
+import { motion, useReducedMotion } from "motion/react";
 
 const submitClass =
   "mt-7 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3.5 font-bold text-white shadow-lg shadow-brand/25 transition hover:bg-brand-dark disabled:opacity-70";
@@ -27,10 +29,13 @@ const initial: LoginState = { step: "password" };
 
 export default function LoginForm({ next, passwordChanged }: { next: string; passwordChanged: boolean }) {
   const [state, formAction, pending] = useActionState(login, initial);
+  const verify = useRef<HTMLButtonElement>(null);
+  const reduce = useReducedMotion();
 
   if (state.step === "code") {
     return (
       <form action={formAction}>
+        <motion.div initial={reduce ? false : { opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
         <h1 className="text-xl font-extrabold text-ink">Doğrulama kodu</h1>
         <p className="mt-1 text-sm text-muted">
           <span className="font-semibold text-ink">{state.email}</span> adresine 6 haneli bir kod gönderdik. Kod 10
@@ -41,23 +46,17 @@ export default function LoginForm({ next, passwordChanged }: { next: string; pas
         {state.resent && !state.error && <Notice tone="ok">Yeni kod gönderildi.</Notice>}
         {state.error && <Notice tone="error">{state.error}</Notice>}
 
-        <label className="mt-6 block">
+        <div className="mt-6">
           <span className="text-xs font-bold uppercase tracking-wider text-muted">Kod</span>
-          <input
-            name="code"
-            required
-            autoFocus
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9 ]{6,7}"
-            maxLength={7}
-            placeholder="______"
-            className={`${inputClass} mt-1.5 py-3 text-center font-mono text-2xl tracking-[0.5em]`}
+          <CodeInput
+            error={state.error ? state : undefined}
+            disabled={pending}
+            onComplete={() => verify.current?.form?.requestSubmit(verify.current)}
           />
-        </label>
+        </div>
 
         {/* First submit button: Enter in the code field verifies. */}
-        <button type="submit" name="intent" value="code" disabled={pending} className={submitClass}>
+        <button ref={verify} type="submit" name="intent" value="code" disabled={pending} className={submitClass}>
           {pending ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />}
           Doğrula ve giriş yap
         </button>
@@ -83,6 +82,7 @@ export default function LoginForm({ next, passwordChanged }: { next: string; pas
             <RotateCw className="size-4" /> Kodu tekrar gönder
           </button>
         </div>
+        </motion.div>
       </form>
     );
   }
