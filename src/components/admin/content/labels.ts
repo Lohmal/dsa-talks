@@ -123,7 +123,7 @@ export const labels: Record<string, string> = {
   universityUrl: "Üniversite web adresi",
   departmentUrl: "Bölüm web adresi",
   mapQuery:
-    "Harita konumu. En doğrusu: Google Haritalar'da yeri açın → Paylaş → Haritayı yerleştir → HTML'yi kopyala ve buraya yapıştırın. Ya da koordinat yazın (sağ tık → ilk satır, örn. 36.9914, 35.3308). Yalnızca ad yazılırsa Google tahmin eder ve yanlış yeri gösterebilir.",
+    "Harita konumu (en doğrusu: Google Haritalar'da yeri açın → Paylaş → Haritayı yerleştir → HTML'yi kopyala ve buraya yapıştırın. Ya da koordinat yazın: yere sağ tıklayınca en üstteki sayılar, örn. 36.9914, 35.3308. Yalnızca ad yazılırsa Google tahmin eder ve yanlış yeri gösterebilir.)",
   showAbstractTemplate: "Özet gönderimi: “Özet Şablonu” kartı görünsün",
   abstractTemplateUrl: "Özet şablonu dosyası (Word ya da PDF; boşsa “Yakında”)",
   showCmt: "Özet gönderimi: “CMT ile Gönder” kartı görünsün",
@@ -349,7 +349,16 @@ export const labels: Record<string, string> = {
   empty: "Etkinlik yokken görünen yazı",
 };
 
-export const labelOf = (key: string | number) => (typeof key === "number" ? `${key + 1}.` : labels[key] ?? key);
+// A long name keeps its words before " (" as the field's name and shows the part in brackets as
+// a grey note under it, so the names stay short enough to scan.
+const LONG = 45;
+const parts = (key: string | number) => {
+  const text = typeof key === "number" ? `${key + 1}.` : (labels[key] ?? key);
+  const match = text.length > LONG ? text.match(/^(.*?) \(([\s\S]*)\)$/) : null;
+  return match ? { label: match[1], hint: match[2].charAt(0).toUpperCase() + match[2].slice(1) } : { label: text, hint: "" };
+};
+export const labelOf = (key: string | number) => parts(key).label;
+export const hintOf = (key: string | number) => parts(key).hint;
 
 // Keys whose texts are file or image addresses: they get an upload button.
 export const fileKeys = new Set(["eventLogo", "eventLogoDark", "cover", "photo", "posterImage", "posterPdf", "abstractTemplateUrl", "image", "logo"]);

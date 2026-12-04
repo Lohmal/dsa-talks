@@ -9,7 +9,7 @@ import { navigation, type NavItem } from "@/confdsa/config/navigation";
 import { emptyAlbumItem, emptyAlbumSection, videoSource } from "@/lib/album";
 import { emptySponsor, emptySponsorGroup } from "@/lib/sponsors";
 import { CHUNK_BYTES, MAX_VIDEO_BYTES, VIDEO_ACCEPT, VIDEO_EXTENSIONS } from "@/lib/uploadLimits";
-import { fileKeys, labelOf } from "./labels";
+import { fileKeys, hintOf, labelOf } from "./labels";
 
 // One editor for everything a year shows: it walks the year's content tree and draws a field
 // for each value. { tr, en } pairs get a Turkish and an English box side by side, lists can be
@@ -254,11 +254,12 @@ function Fields({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: R
 function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Json; template?: Json }) {
   const key = path[path.length - 1];
   const label = labelOf(key);
+  const hint = hintOf(key);
   const file = typeof key === "string" && fileKeys.has(key);
 
   if (isPair(value)) {
     return Array.isArray(value.tr) || Array.isArray(value.en) ? (
-      <Group label={label}>
+      <Group label={label} hint={hint}>
         <div className="grid gap-4 lg:grid-cols-2">
           {(["tr", "en"] as const).map((lang) => (
             <TextList key={lang} ctx={ctx} path={[...path, lang]} items={(value[lang] as string[]) ?? []} lang={lang} />
@@ -266,7 +267,7 @@ function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Jso
         </div>
       </Group>
     ) : (
-      <Group label={label}>
+      <Group label={label} hint={hint}>
         <div className="grid gap-3 lg:grid-cols-2">
           {(["tr", "en"] as const).map((lang) => (
             <Text
@@ -286,14 +287,14 @@ function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Jso
   }
   if (typeof value === "string") {
     return (
-      <Group label={label}>
+      <Group label={label} hint={hint}>
         <Text ctx={ctx} path={path} value={value} file={file} />
       </Group>
     );
   }
   if (typeof value === "number") {
     return (
-      <Group label={label}>
+      <Group label={label} hint={hint}>
         <input
           type="number"
           value={value}
@@ -305,9 +306,12 @@ function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Jso
   }
   if (typeof value === "boolean") {
     return (
-      <label className="flex items-center gap-3 text-sm font-semibold text-ink">
-        <input type="checkbox" checked={value} onChange={(event) => ctx.update(path, event.target.checked)} className="size-4 accent-brand" />
-        {label}
+      <label className="flex items-start gap-3 text-sm font-semibold text-ink">
+        <input type="checkbox" checked={value} onChange={(event) => ctx.update(path, event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-brand" />
+        <span>
+          {label}
+          {hint && <span className="block text-xs font-normal text-muted">{hint}</span>}
+        </span>
       </label>
     );
   }
@@ -329,7 +333,7 @@ function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Jso
     return (
       <>
         {inAlbum && key === "items" && <AlbumHelp ctx={ctx} path={path} items={value} />}
-        <List ctx={ctx} path={path} items={value} template={itemTemplate ?? template} label={label} />
+        <List ctx={ctx} path={path} items={value} template={itemTemplate ?? template} label={label} hint={hint} />
       </>
     );
   }
@@ -337,6 +341,7 @@ function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Jso
     return (
       <fieldset className="space-y-4 rounded-2xl p-4 ring-1 ring-line">
         <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-muted">{label}</legend>
+        {hint && <p className="-mt-2 text-xs text-muted">{hint}</p>}
         <Fields ctx={ctx} path={path} value={value} template={template} />
       </fieldset>
     );
@@ -344,10 +349,11 @@ function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Jso
   return null;
 }
 
-function Group({ label, children }: { label: string; children: React.ReactNode }) {
+function Group({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="mb-1.5 text-sm font-bold text-ink">{label}</p>
+      <p className={`text-sm font-bold text-ink ${hint ? "" : "mb-1.5"}`}>{label}</p>
+      {hint && <p className="mb-1.5 text-xs text-muted">{hint}</p>}
       {children}
     </div>
   );
@@ -426,7 +432,7 @@ function TextList({ ctx, path, items, lang }: { ctx: Ctx; path: Path; items: str
   );
 }
 
-function List({ ctx, path, items, template, label }: { ctx: Ctx; path: Path; items: Json[]; template?: Json; label: string }) {
+function List({ ctx, path, items, template, label, hint }: { ctx: Ctx; path: Path; items: Json[]; template?: Json; label: string; hint?: string }) {
   const move = (from: number, to: number) => {
     if (to < 0 || to >= items.length) return;
     const copy = items.slice();
@@ -435,7 +441,7 @@ function List({ ctx, path, items, template, label }: { ctx: Ctx; path: Path; ite
   };
   const empty = blank(template ?? "");
   return (
-    <Group label={`${label} (${items.length})`}>
+    <Group label={`${label} (${items.length})`} hint={hint}>
       <ul className="space-y-2">
         {items.map((item, index) => (
           <li key={index}>
