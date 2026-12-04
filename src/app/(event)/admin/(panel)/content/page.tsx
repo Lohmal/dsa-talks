@@ -1,12 +1,6 @@
 import { RotateCcw } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
-import {
-  adminEdition,
-  conferenceContent,
-  contentVersion,
-  editionPath,
-  eventContent,
-} from "@/lib/editions";
+import { adminEdition, conferenceContent, contentVersion, editionPath, eventContent } from "@/lib/editions";
 import { localize } from "@/lib/bilingual";
 import { conferenceDefaults } from "@/confdsa/content";
 import { eventDefaults } from "@/content/event";
@@ -22,29 +16,8 @@ export const metadata = { title: "İçerik" };
 // stay saved as they are; only the survey, KVKK, certificate and mail texts and the logos remain.
 const SURVEY_ONLY_HIDDEN = [
   ...["speakers", "committees", "album", "sponsors"],
-  ...[
-    "nav",
-    "hero",
-    "info",
-    "about",
-    "speakers",
-    "program",
-    "venue",
-    "footer",
-    "committees",
-    "album",
-    "sponsors",
-  ].map((key) => `messages.${key}`),
-  ...[
-    "eventLogoDark",
-    "instagram",
-    "linkedin",
-    "github",
-    "youtube",
-    "x",
-    "facebook",
-    "mapQuery",
-  ].map((key) => `site.${key}`),
+  ...["nav", "hero", "info", "about", "speakers", "program", "venue", "footer", "committees", "album", "sponsors"].map((key) => `messages.${key}`),
+  ...["eventLogoDark", "instagram", "linkedin", "github", "youtube", "x", "facebook", "mapQuery"].map((key) => `site.${key}`),
 ];
 
 // Everything the chosen year shows on the site: texts in both languages, contact details,
@@ -53,13 +26,9 @@ export default async function ContentPage() {
   await requireAdmin();
   const edition = await adminEdition();
   const conference = edition.event.template === "CONFERENCE";
-  const content = conference
-    ? conferenceContent(edition)
-    : eventContent(edition);
+  const content = conference ? conferenceContent(edition) : eventContent(edition);
   const defaults = conference ? conferenceDefaults() : eventDefaults();
-  const pageLabels = conference
-    ? localize<ConferenceMessages>(content.messages, "tr").nav
-    : {};
+  const pageLabels = conference ? localize<ConferenceMessages>(content.messages, "tr").nav : {};
 
   return (
     <>
@@ -80,15 +49,9 @@ export default async function ContentPage() {
         hidden={edition.event.surveyOnly ? SURVEY_ONLY_HIDDEN : []}
         saveAction={saveContent}
       />
-      <Card
-        title="Varsayılanlara dön"
-        description="Bu yıl için kaydedilen bütün içerik silinir ve sitenin kodundaki ilk hâline döner."
-      >
+      <Card title="Varsayılanlara dön" description="Bu yıl için kaydedilen bütün içerik silinir ve sitenin kodundaki ilk hâline döner.">
         <ActionForm action={resetContent}>
-          <SubmitButton
-            tone="danger"
-            confirm="Bu yılın bütün içerik değişiklikleri silinsin mi? Bu geri alınamaz."
-          >
+          <SubmitButton tone="danger" confirm="Bu yılın bütün içerik değişiklikleri silinsin mi? Bu geri alınamaz.">
             <RotateCcw className="size-4" /> Varsayılanlara döndür
           </SubmitButton>
         </ActionForm>

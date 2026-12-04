@@ -5,26 +5,13 @@ import { sessionTalks } from "@/lib/talks";
 import SessionForm from "@/components/admin/SessionForm";
 import FileField from "@/components/admin/FileField";
 import { db } from "@/lib/db";
-import {
-  adminEdition,
-  certificatesOn,
-  conferenceContent,
-  emailDomains,
-  eventContent,
-  type EditionWithEvent,
-} from "@/lib/editions";
+import { adminEdition, certificatesOn, conferenceContent, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
 import { localize } from "@/lib/bilingual";
 import { displayName } from "@/confdsa/data/committees";
 import { formatRange, toIstanbulParts, windowStatus } from "@/lib/time";
 import type { Messages as EventMessages } from "@/i18n/LanguageProvider";
 import type { Messages as ConferenceMessages } from "@/confdsa/i18n/LanguageProvider";
-import {
-  Badge,
-  Card,
-  Field,
-  PageHeader,
-  inputClass,
-} from "@/components/admin/ui";
+import { Badge, Card, Field, PageHeader, inputClass } from "@/components/admin/ui";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import {
   createSession,
@@ -44,25 +31,13 @@ function suggestions(edition: EditionWithEvent) {
   if (edition.event.template === "EVENT") {
     const content = eventContent(edition);
     const titles = (locale: "tr" | "en") =>
-      localize<EventMessages>(content.messages, locale).program.days.flatMap(
-        (d) => d.sessions.map((s) => s.title),
-      );
-    return {
-      speakers: content.speakers.map((s) => s.name),
-      titlesTr: titles("tr"),
-      titlesEn: titles("en"),
-    };
+      localize<EventMessages>(content.messages, locale).program.days.flatMap((d) => d.sessions.map((s) => s.title));
+    return { speakers: content.speakers.map((s) => s.name), titlesTr: titles("tr"), titlesEn: titles("en") };
   }
   const content = conferenceContent(edition);
   const titles = (locale: "tr" | "en") =>
-    localize<ConferenceMessages>(content.messages, locale).program.days.flatMap(
-      (d) => d.sessions.map((s) => s.title),
-    );
-  return {
-    speakers: content.speakers.map((s) => displayName(s, "tr")),
-    titlesTr: titles("tr"),
-    titlesEn: titles("en"),
-  };
+    localize<ConferenceMessages>(content.messages, locale).program.days.flatMap((d) => d.sessions.map((s) => s.title));
+  return { speakers: content.speakers.map((s) => displayName(s, "tr")), titlesTr: titles("tr"), titlesEn: titles("en") };
 }
 
 // A window as plain form values (Türkiye time) for the client-side form.
@@ -73,11 +48,7 @@ function editable(session: SurveySession) {
     date: start.date,
     start: start.time,
     end: toIstanbulParts(session.endsAt).time,
-    talks: sessionTalks(session).map(({ speaker, titleTr, titleEn }) => ({
-      speaker,
-      titleTr,
-      titleEn,
-    })),
+    talks: sessionTalks(session).map(({ speaker, titleTr, titleEn }) => ({ speaker, titleTr, titleEn })),
   };
 }
 
@@ -85,23 +56,13 @@ export default async function SettingsPage() {
   await requireAdmin();
   const settings = await adminEdition();
   const [sessions, counts, held] = await Promise.all([
-    db.surveySession.findMany({
-      where: { editionId: settings.id },
-      orderBy: { startsAt: "asc" },
-    }),
-    db.response.groupBy({
-      by: ["sessionId"],
-      where: { editionId: settings.id },
-      _count: { _all: true },
-    }),
-    db.response.count({
-      where: { editionId: settings.id, emailStatus: "held" },
-    }),
+    db.surveySession.findMany({ where: { editionId: settings.id }, orderBy: { startsAt: "asc" } }),
+    db.response.groupBy({ by: ["sessionId"], where: { editionId: settings.id }, _count: { _all: true } }),
+    db.response.count({ where: { editionId: settings.id, emailStatus: "held" } }),
   ]);
   const certificates = certificatesOn(settings);
   const suggested = suggestions(settings);
-  const responsesOf = (id: string) =>
-    counts.find((c) => c.sessionId === id)?._count._all ?? 0;
+  const responsesOf = (id: string) => counts.find((c) => c.sessionId === id)?._count._all ?? 0;
 
   return (
     <>
@@ -128,21 +89,14 @@ export default async function SettingsPage() {
       </datalist>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card
-          title="Kayıt durumu"
-          description="Kapalıyken anket sayfasında “Kayıt süresi sona erdi” yazar."
-        >
+        <Card title="Kayıt durumu" description="Kapalıyken anket sayfasında “Kayıt süresi sona erdi” yazar.">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <span
-                className={`grid size-12 place-items-center rounded-2xl ${settings.isOpen ? "bg-emerald-50 text-emerald-600" : "bg-brand/10 text-brand"}`}
-              >
+              <span className={`grid size-12 place-items-center rounded-2xl ${settings.isOpen ? "bg-emerald-50 text-emerald-600" : "bg-brand/10 text-brand"}`}>
                 <Power className="size-6" />
               </span>
               <div>
-                <p className="text-lg font-extrabold text-ink">
-                  {settings.isOpen ? "Yanıt alınıyor" : "Kayıt kapalı"}
-                </p>
+                <p className="text-lg font-extrabold text-ink">{settings.isOpen ? "Yanıt alınıyor" : "Kayıt kapalı"}</p>
                 <p className="text-sm text-muted">
                   {settings.isOpen
                     ? settings.mode === "SESSION"
@@ -153,11 +107,7 @@ export default async function SettingsPage() {
               </div>
             </div>
             <ActionForm action={setSurveyOpen}>
-              <input
-                type="hidden"
-                name="open"
-                value={settings.isOpen ? "0" : "1"}
-              />
+              <input type="hidden" name="open" value={settings.isOpen ? "0" : "1"} />
               <SubmitButton tone={settings.isOpen ? "danger" : "primary"}>
                 {settings.isOpen ? "Kaydı kapat" : "Kaydı aç"}
               </SubmitButton>
@@ -165,23 +115,17 @@ export default async function SettingsPage() {
           </div>
         </Card>
 
-        <Card
+<Card
           title="Sertifika"
           description="Kapalıyken anket yanıt toplamaya devam eder ama sertifika verilmez, e-posta gönderilmez; anket sayfasında da sertifikadan söz edilmez."
         >
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <span
-                className={`grid size-12 place-items-center rounded-2xl ${certificates ? "bg-emerald-50 text-emerald-600" : "bg-brand/10 text-brand"}`}
-              >
+              <span className={`grid size-12 place-items-center rounded-2xl ${certificates ? "bg-emerald-50 text-emerald-600" : "bg-brand/10 text-brand"}`}>
                 <Award className="size-6" />
               </span>
               <div>
-                <p className="text-lg font-extrabold text-ink">
-                  {certificates
-                    ? "Sertifika veriliyor"
-                    : "Sertifika verilmiyor"}
-                </p>
+                <p className="text-lg font-extrabold text-ink">{certificates ? "Sertifika veriliyor" : "Sertifika verilmiyor"}</p>
                 <p className="text-sm text-muted">
                   {certificates
                     ? "Anketi dolduran herkes sertifikasını hemen indirir ve e-postayla alır."
@@ -225,9 +169,7 @@ export default async function SettingsPage() {
             ) : (
               <ActionForm action={setCertificates}>
                 <input type="hidden" name="on" value="1" />
-                <SubmitButton confirm="Sertifika açılsın mı? Bundan sonra anketi dolduranlar sertifika alır.">
-                  Sertifikayı aç
-                </SubmitButton>
+                <SubmitButton confirm="Sertifika açılsın mı? Bundan sonra anketi dolduranlar sertifika alır.">Sertifikayı aç</SubmitButton>
               </ActionForm>
             )}
           </div>
@@ -242,46 +184,25 @@ export default async function SettingsPage() {
               label="Kabul edilen e-posta uzantıları"
               hint="Boş bırakılırsa her adres kabul edilir. Birden fazlasını virgülle ayırın, örn. ogr.atu.edu.tr, atu.edu.tr"
             >
-              <input
-                name="emailDomains"
-                defaultValue={emailDomains(settings).join(", ")}
-                placeholder="ogr.atu.edu.tr, atu.edu.tr"
-                className={inputClass}
-              />
+              <input name="emailDomains" defaultValue={emailDomains(settings).join(", ")} placeholder="ogr.atu.edu.tr, atu.edu.tr" className={inputClass} />
             </Field>
             <label className="flex items-start gap-3 rounded-xl px-3 py-3 text-sm ring-1 ring-line">
-              <input
-                type="checkbox"
-                name="anonymous"
-                defaultChecked={settings.anonymous === true}
-                className="mt-0.5 size-4 accent-brand"
-              />
+              <input type="checkbox" name="anonymous" defaultChecked={settings.anonymous === true} className="mt-0.5 size-4 accent-brand" />
               <span>
                 <span className="block font-bold text-ink">Anonim anket</span>
                 <span className="block text-muted">
-                  Ad soyad sorulmaz. E-posta yalnızca herkesin bir kez yanıt
-                  vermesi için kullanılır ve geri çözülemeyecek biçimde
-                  saklanır; panelde ve Excel’de kimin hangi yanıtı verdiği
-                  görünmez. Anonim ankette sertifika verilemez.
+                  Ad soyad sorulmaz. E-posta yalnızca herkesin bir kez yanıt vermesi için kullanılır ve geri çözülemeyecek
+                  biçimde saklanır; panelde ve Excel’de kimin hangi yanıtı verdiği görünmez. Anonim ankette sertifika verilemez.
                 </span>
               </span>
             </label>
-            <SubmitButton
-              confirm={
-                settings.anonymous
-                  ? undefined
-                  : "Anonim anket seçiliyse sertifika kapanır ve bundan sonraki yanıtlarda kim olduğu saklanmaz. Kaydedilsin mi?"
-              }
-            >
+            <SubmitButton confirm={settings.anonymous ? undefined : "Anonim anket seçiliyse sertifika kapanır ve bundan sonraki yanıtlarda kim olduğu saklanmaz. Kaydedilsin mi?"}>
               Kaydet
             </SubmitButton>
           </ActionForm>
         </Card>
 
-        <Card
-          title="Toplama modu"
-          description="Her e-posta adresi kapsam başına bir kez sertifika alır."
-        >
+        <Card title="Toplama modu" description="Her e-posta adresi kapsam başına bir kez sertifika alır.">
           <ActionForm action={setMode}>
             <div className="grid gap-3 sm:grid-cols-2">
               {[
@@ -308,9 +229,7 @@ export default async function SettingsPage() {
                     className="peer sr-only"
                   />
                   <span className="block font-extrabold">{option.title}</span>
-                  <span className="mt-1 block text-sm opacity-75">
-                    {option.text}
-                  </span>
+                  <span className="mt-1 block text-sm opacity-75">{option.text}</span>
                 </label>
               ))}
             </div>
@@ -324,13 +243,7 @@ export default async function SettingsPage() {
       <Card
         title="Konuşmacı oturumları"
         description="Konuşmacı bazında modda anket yalnızca bu saatlerde açılır. Saatler Türkiye saatidir (UTC+3)."
-        actions={
-          settings.mode === "SESSION" ? (
-            <Badge tone="green">Kullanımda</Badge>
-          ) : (
-            <Badge>Toplantı bazında modda kullanılmaz</Badge>
-          )
-        }
+        actions={settings.mode === "SESSION" ? <Badge tone="green">Kullanımda</Badge> : <Badge>Toplantı bazında modda kullanılmaz</Badge>}
         padded={false}
       >
         {sessions.length > 0 && (
@@ -341,31 +254,19 @@ export default async function SettingsPage() {
                 <li key={session.id} className="px-5 py-4 sm:px-6">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-bold text-ink">
-                        {formatRange(session.startsAt, session.endsAt, "tr")}
-                      </p>
+                      <p className="font-bold text-ink">{formatRange(session.startsAt, session.endsAt, "tr")}</p>
                       <ul className="mt-1 space-y-0.5 text-sm">
                         {sessionTalks(session).map((talk) => (
-                          <li
-                            key={talk.speaker + talk.titleTr}
-                            className="text-ink"
-                          >
-                            {talk.titleTr}{" "}
-                            <span className="text-muted">· {talk.speaker}</span>
+                          <li key={talk.speaker + talk.titleTr} className="text-ink">
+                            {talk.titleTr} <span className="text-muted">· {talk.speaker}</span>
                           </li>
                         ))}
                       </ul>
-                      <p className="mt-1 text-xs font-semibold text-muted">
-                        {responsesOf(session.id)} yanıt
-                      </p>
+                      <p className="mt-1 text-xs font-semibold text-muted">{responsesOf(session.id)} yanıt</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      {status === "live" && (
-                        <Badge tone="green">Şu an açık</Badge>
-                      )}
-                      {status === "upcoming" && (
-                        <Badge tone="navy">Yaklaşan</Badge>
-                      )}
+                      {status === "live" && <Badge tone="green">Şu an açık</Badge>}
+                      {status === "upcoming" && <Badge tone="navy">Yaklaşan</Badge>}
                       {status === "past" && <Badge>Bitti</Badge>}
                       <ActionForm action={deleteSession}>
                         <input type="hidden" name="id" value={session.id} />
@@ -384,11 +285,7 @@ export default async function SettingsPage() {
                     <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-sm font-bold text-brand hover:underline">
                       <Pencil className="size-3.5" /> Düzenle
                     </summary>
-                    <SessionForm
-                      action={updateSession}
-                      session={editable(session)}
-                      submit="Değişiklikleri kaydet"
-                    />
+                    <SessionForm action={updateSession} session={editable(session)} submit="Değişiklikleri kaydet" />
                   </details>
                 </li>
               );
@@ -409,12 +306,9 @@ export default async function SettingsPage() {
       >
         <ActionForm action={saveEventInfo}>
           <fieldset className="mb-5 rounded-xl bg-surface/60 px-4 py-3 ring-1 ring-line">
-            <legend className="px-1 text-sm font-bold text-ink">
-              Ankette gösterilecek satırlar
-            </legend>
+            <legend className="px-1 text-sm font-bold text-ink">Ankette gösterilecek satırlar</legend>
             <p className="mb-2 text-xs text-muted">
-              İşareti kaldırılan satır anket sayfasında görünmez ve boş
-              bırakılabilir (örn. ders anketlerinde konuşmacı, tarih ve yer).
+              İşareti kaldırılan satır anket sayfasında görünmez ve boş bırakılabilir (örn. ders anketlerinde konuşmacı, tarih ve yer).
             </p>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
               {(
@@ -425,16 +319,8 @@ export default async function SettingsPage() {
                   ["showVenue", "Etkinlik yeri", settings.showVenue],
                 ] as const
               ).map(([name, label, value]) => (
-                <label
-                  key={name}
-                  className="flex min-h-10 items-center gap-2 text-sm font-semibold text-ink"
-                >
-                  <input
-                    type="checkbox"
-                    name={name}
-                    defaultChecked={value !== false}
-                    className="size-4 accent-brand"
-                  />
+                <label key={name} className="flex min-h-10 items-center gap-2 text-sm font-semibold text-ink">
+                  <input type="checkbox" name={name} defaultChecked={value !== false} className="size-4 accent-brand" />
                   {label}
                 </label>
               ))}
@@ -442,69 +328,34 @@ export default async function SettingsPage() {
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Etkinlik adı">
-              <input
-                name="eventName"
-                defaultValue={settings.eventName}
-                className={inputClass}
-              />
+              <input name="eventName" defaultValue={settings.eventName} className={inputClass} />
             </Field>
-            <Field
-              label="Konuşmacılar"
-              hint="Toplantı bazında modda “Konuşmacı” satırında görünür."
-            >
-              <input
-                name="speakersText"
-                defaultValue={settings.speakersText}
-                className={inputClass}
-              />
+            <Field label="Konuşmacılar" hint="Toplantı bazında modda “Konuşmacı” satırında görünür.">
+              <input name="speakersText" defaultValue={settings.speakersText} className={inputClass} />
             </Field>
             <Field label="Tarih ve saat (TR)">
-              <input
-                name="eventDateTr"
-                defaultValue={settings.eventDateTr}
-                className={inputClass}
-              />
+              <input name="eventDateTr" defaultValue={settings.eventDateTr} className={inputClass} />
             </Field>
             <Field label="Tarih ve saat (EN)">
-              <input
-                name="eventDateEn"
-                defaultValue={settings.eventDateEn}
-                className={inputClass}
-              />
+              <input name="eventDateEn" defaultValue={settings.eventDateEn} className={inputClass} />
             </Field>
             <Field label="Etkinlik yeri (TR)">
-              <input
-                name="venueTr"
-                defaultValue={settings.venueTr}
-                className={inputClass}
-              />
+              <input name="venueTr" defaultValue={settings.venueTr} className={inputClass} />
             </Field>
             <Field label="Etkinlik yeri (EN)">
-              <input
-                name="venueEn"
-                defaultValue={settings.venueEn}
-                className={inputClass}
-              />
+              <input name="venueEn" defaultValue={settings.venueEn} className={inputClass} />
             </Field>
             <Field
               label="Sertifikadaki tarih"
               hint="Toplantı bazındaki sertifikalarda yazar (İngilizce). Konuşmacı bazında oturum tarihi kullanılır."
             >
-              <input
-                name="certificateDate"
-                defaultValue={settings.certificateDate}
-                className={inputClass}
-              />
+              <input name="certificateDate" defaultValue={settings.certificateDate} className={inputClass} />
             </Field>
             <Field
               label="Sertifikadaki ikinci logo"
               hint="Üniversite logosunun yanında çıkar. Boş bırakılırsa DSATalks için DSATalks logosu, diğerlerinde yalnızca üniversite logosu kullanılır."
             >
-              <FileField
-                name="certificateLogo"
-                defaultValue={settings.certificateLogo ?? ""}
-                as="png"
-              />
+              <FileField name="certificateLogo" defaultValue={settings.certificateLogo ?? ""} as="png" />
             </Field>
           </div>
           <SubmitButton tone="navy" className="mt-5">
