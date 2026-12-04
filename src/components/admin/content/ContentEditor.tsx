@@ -216,6 +216,7 @@ function Section({ ctx, path, value }: { ctx: Ctx; path: Path; value: Json }) {
             <details key={key} className="group rounded-2xl bg-white shadow-card ring-1 ring-ink/5">
               <summary className="cursor-pointer select-none px-5 py-4 font-extrabold text-ink">{labelOf(key)}</summary>
               <div className="space-y-4 border-t border-line px-5 py-5">
+                {hintOf(key) && <p className="text-sm text-muted">{hintOf(key)}</p>}
                 <Fields ctx={ctx} path={[...path, key]} value={item} />
               </div>
             </details>
