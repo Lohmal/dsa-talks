@@ -22,7 +22,15 @@ npm run build && npm start   # production, port 8080
 ```
 
 Windows Server without Docker (Node.js, MongoDB service, NSSM, IIS reverse proxy): see `KURULUM.md` (Turkish).
-Docker: `docker compose up -d --build` (site on port 3000, MongoDB next to it).
+Docker (site on port 3000, MongoDB in Docker next to it):
+
+```bash
+cp .env.example .env   # fill in AUTH_SECRET, NEXT_PUBLIC_SITE_URL and the SMTP settings
+docker compose up -d --build
+docker compose logs -f web   # watch it start; Ctrl+C leaves it running
+```
+
+Update after a `git pull`: `docker compose up -d --build` again. Data (database, uploaded photos) stays in Docker volumes.
 `NEXT_PUBLIC_SITE_URL` is built into the pages (sitemap, link previews, certificate QR codes): change it → rebuild.
 
 ## Events and years

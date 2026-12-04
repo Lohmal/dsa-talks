@@ -17,20 +17,25 @@ services:
     # Photos and videos uploaded in the admin panel; survive rebuilds.
     volumes:
       - uploads:/app/uploads
-    # Deliberately no depends_on: the site starts even if the mongo service below fails
-    # (e.g. while DATABASE_URL still points to Atlas).
+    # Waits until Mongo is ready. Using Atlas instead: delete these two lines and the mongo service.
+    depends_on:
+      mongo: { condition: service_healthy }
     restart: unless-stopped
 
   # Local MongoDB, reachable only by the site (no port is published). Prisma needs a replica
   # set, so the health check also turns this single server into one ("rs0") on first start.
   # Data lives in the mongo-data volume and survives rebuilds.
-  # .env: DATABASE_URL="mongodb://mongo:27017/dsatalks?replicaSet=rs0"
+  # .env: DATABASE_URL="mongodb://mongo:27017/dsatalks?replicaSet=rs0" (as in .env.example)
   mongo:
     image: mongo:8.0
     container_name: dsa-talks-mongo
     command: ["--replSet", "rs0", "--bind_ip_all"]
     volumes:
       - mongo-data:/data/db
+    # To open the database from the server itself (e.g. MongoDB Compass over an SSH tunnel),
+    # turn this on and connect to mongodb://127.0.0.1:27017/?directConnection=true
+    # ports:
+    #   - "127.0.0.1:27017:27017"
     healthcheck:
       test:
         - CMD
