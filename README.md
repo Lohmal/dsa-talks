@@ -22,10 +22,10 @@ npm run build && npm start   # production, port 8080
 ```
 
 Windows Server without Docker (Node.js, MongoDB service, NSSM, IIS reverse proxy): see `KURULUM.md` (Turkish).
-Docker (site on port 3000, MongoDB in Docker next to it):
+Docker (site on port 3000; MongoDB from DATABASE_URL, a MongoDB in Docker is ready in `docker-compose.yml` as comments):
 
 ```bash
-cp .env.example .env   # fill in AUTH_SECRET, NEXT_PUBLIC_SITE_URL and the SMTP settings
+cp .env.example .env   # fill in DATABASE_URL, AUTH_SECRET, NEXT_PUBLIC_SITE_URL and the SMTP settings
 docker compose up -d --build
 docker compose logs -f web   # watch it start; Ctrl+C leaves it running
 ```

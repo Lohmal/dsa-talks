@@ -17,38 +17,36 @@ services:
     # Photos and videos uploaded in the admin panel; survive rebuilds.
     volumes:
       - uploads:/app/uploads
-    # Waits until Mongo is ready. Using Atlas instead: delete these two lines and the mongo service.
-    depends_on:
-      mongo: { condition: service_healthy }
+    # MongoDB in Docker: turn these two lines on together with the mongo service below.
+    # depends_on:
+    #   mongo: { condition: service_healthy }
     restart: unless-stopped
 
-  # Local MongoDB, reachable only by the site (no port is published). Prisma needs a replica
-  # set, so the health check also turns this single server into one ("rs0") on first start.
+  # MongoDB in Docker, off for now (the site uses DATABASE_URL from .env, e.g. Atlas).
+  # To turn it on: remove the # of this service, of depends_on above and of mongo-data below,
+  # and set in .env: DATABASE_URL="mongodb://mongo:27017/dsatalks?replicaSet=rs0"
+  # Reachable only by the site (no port is published). Prisma needs a replica set, so the
+  # health check also turns this single server into one ("rs0") on first start.
   # Data lives in the mongo-data volume and survives rebuilds.
-  # .env: DATABASE_URL="mongodb://mongo:27017/dsatalks?replicaSet=rs0" (as in .env.example)
-  mongo:
-    image: mongo:8.0
-    container_name: dsa-talks-mongo
-    command: ["--replSet", "rs0", "--bind_ip_all"]
-    volumes:
-      - mongo-data:/data/db
-    # To open the database from the server itself (e.g. MongoDB Compass over an SSH tunnel),
-    # turn this on and connect to mongodb://127.0.0.1:27017/?directConnection=true
-    # ports:
-    #   - "127.0.0.1:27017:27017"
-    healthcheck:
-      test:
-        - CMD
-        - mongosh
-        - --quiet
-        - --eval
-        - "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }).ok }"
-      interval: 10s
-      timeout: 10s
-      retries: 12
-      start_period: 20s
-    restart: unless-stopped
+  # mongo:
+  #   image: mongo:8.0
+  #   container_name: dsa-talks-mongo
+  #   command: ["--replSet", "rs0", "--bind_ip_all"]
+  #   volumes:
+  #     - mongo-data:/data/db
+  #   healthcheck:
+  #     test:
+  #       - CMD
+  #       - mongosh
+  #       - --quiet
+  #       - --eval
+  #       - "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }).ok }"
+  #     interval: 10s
+  #     timeout: 10s
+  #     retries: 12
+  #     start_period: 20s
+  #   restart: unless-stopped
 
 volumes:
-  mongo-data:
   uploads:
+  # mongo-data:
