@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type Stat = {
   questionId: string;
@@ -21,7 +21,8 @@ const SCALE = [
 ] as const;
 
 const short = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-const height = (rows: number) => Math.max(220, rows * 46 + 60);
+// Grows with the rows; a single row stays compact instead of floating in empty space.
+const height = (rows: number) => Math.max(120, rows * 46 + 60);
 
 // Question labels take a fixed 270px on wide cards; on phones they shrink and are cut shorter
 // (the tooltip always shows the full question).
@@ -114,7 +115,17 @@ export function DistributionChart({ stats }: { stats: Stat[] }) {
           />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           {SCALE.map(({ value, label, color }) => (
-            <Bar key={value} dataKey={`r${value}`} name={label} stackId="a" fill={color} barSize={22} />
+            <Bar key={value} dataKey={`r${value}`} name={label} stackId="a" fill={color} barSize={22}>
+              {/* The share written on its own piece when there is room (10% or more). */}
+              <LabelList
+                dataKey={`r${value}`}
+                position="center"
+                fontSize={11}
+                fontWeight={700}
+                fill={value === 3 ? "#13224b" : "#fff"}
+                formatter={(v) => (Number(v) >= 10 ? `%${Math.round(Number(v))}` : "")}
+              />
+            </Bar>
           ))}
         </BarChart>
       </ResponsiveContainer>
