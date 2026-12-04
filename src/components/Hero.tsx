@@ -5,6 +5,7 @@ import { ArrowDown, CalendarDays, Clock, MapPin } from "lucide-react";
 import Constellation from "./Constellation";
 import { Container } from "./ui";
 import { splitName } from "@/lib/eventName";
+import { emphasisParts } from "@/lib/emphasis";
 import { useLanguage } from "@/i18n/LanguageProvider";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -65,12 +66,16 @@ export default function Hero() {
               variants={rise}
               className="mt-8 text-[2rem] font-extrabold leading-[1.15] tracking-[-0.03em] sm:text-5xl lg:mt-[clamp(1.25rem,3svh,2rem)] lg:text-[clamp(2.25rem,5.4svh,3rem)]"
             >
-              {m.hero.line1}
+              <Emphasized text={m.hero.line1} />
               <br />
-              {m.hero.line2}{" "}
-              <span className="inline-block rounded-2xl bg-ink px-4 pb-1.5 pt-0.5 shadow-[0_14px_30px_-12px_rgba(11,21,51,0.7)]">
-                {m.hero.highlight}
-              </span>
+              <Emphasized text={m.hero.line2} />
+              {/* The highlight field: boxed at the end of the headline (empty: nothing). */}
+              {m.hero.highlight && (
+                <>
+                  {" "}
+                  <Boxed>{m.hero.highlight}</Boxed>
+                </>
+              )}
             </motion.p>
 
             <motion.p variants={rise} className="mt-8 max-w-xl text-lg leading-relaxed text-white/85 lg:mt-[clamp(1rem,2.6svh,2rem)]">
@@ -151,4 +156,16 @@ function InfoStrip() {
       </Container>
     </section>
   );
+}
+
+// A word or words in the dark box of the headline.
+function Boxed({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="inline-block rounded-2xl bg-ink px-4 pb-1.5 pt-0.5 shadow-[0_14px_30px_-12px_rgba(11,21,51,0.7)]">{children}</span>
+  );
+}
+
+// A headline line with its *starred* words boxed.
+function Emphasized({ text }: { text: string }) {
+  return emphasisParts(text).map((part, index) => (part.boxed ? <Boxed key={index}>{part.text}</Boxed> : part.text));
 }

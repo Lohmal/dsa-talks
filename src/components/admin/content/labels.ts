@@ -183,9 +183,9 @@ export const labels: Record<string, string> = {
   paperPublications: "Yayınlar",
 
   // Hero and home page
-  line1: "Büyük başlık – 1. satır",
-  line2: "Büyük başlık – 2. satır",
-  highlight: "Büyük başlık – vurgulu kelime",
+  line1: "Büyük başlık – 1. satır (koyu kutuda gösterilecek kelimeyi yıldızlar arasına yazın, örn. Verinin *karara*)",
+  line2: "Büyük başlık – 2. satır (burada da *yıldızlı* kelime kutuda görünür)",
+  highlight: "Büyük başlık – sondaki vurgulu kelime (başlığın sonuna kutuda eklenir; vurguyu başka yere aldıysanız boş bırakın)",
   heroLine1: "Büyük başlık – 1. satır",
   heroLine2: "Büyük başlık – 2. satır",
   ctaSpeakers: "“Konuşmacılar” düğmesi",

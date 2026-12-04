@@ -1,3 +1,4 @@
+import { emphasisParts } from "@/lib/emphasis";
 import { ImageResponse } from "next/og";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -71,17 +72,17 @@ export async function eventPreviewImage(slug: string, year?: string) {
           </div>
           <div style={{ width: 170, height: 12, borderRadius: 6, background: "#13224b", marginTop: 34 }} />
           <div style={{ display: "flex", alignItems: "center", fontSize: 50, fontWeight: 700, marginTop: 30 }}>
-            {`${m.hero.line1} ${m.hero.line2}`}
-            <span
-              style={{
-                marginLeft: 16,
-                padding: "0 18px 6px",
-                borderRadius: 18,
-                background: "#13224b",
-              }}
-            >
-              {m.hero.highlight}
-            </span>
+            {emphasisParts(`${m.hero.line1} ${m.hero.line2}${m.hero.highlight ? ` *${m.hero.highlight}*` : ""}`).map((part, index) =>
+              part.boxed ? (
+                <span key={index} style={{ margin: "0 12px", padding: "0 18px 6px", borderRadius: 18, background: "#13224b" }}>
+                  {part.text.trim()}
+                </span>
+              ) : (
+                <span key={index} style={{ whiteSpace: "pre" }}>
+                  {part.text}
+                </span>
+              ),
+            )}
           </div>
         </div>
 
