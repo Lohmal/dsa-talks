@@ -10,6 +10,7 @@ import {
   createEdition,
   createEvent,
   deleteEdition,
+  deleteEvent,
   makeCurrentYear,
   updateEvent,
 } from "@/app/(event)/admin/actions";
@@ -36,6 +37,7 @@ export default async function EventsPage() {
 
       {events.map((event) => {
         const latest = event.editions[0];
+        const eventResponses = event.editions.reduce((sum, edition) => sum + responsesOf(edition.id), 0);
         return (
           <Card
             key={event.id}
@@ -158,6 +160,30 @@ export default async function EventsPage() {
                 <SubmitButton tone="navy">Kaydet</SubmitButton>
               </ActionForm>
             </details>
+
+            {!["confdsa", "dsatalks"].includes(event.slug) && (
+              <details className="mt-3 rounded-2xl ring-1 ring-red-200">
+                <summary className="flex cursor-pointer select-none items-center gap-2 px-4 py-3 font-bold text-red-700">
+                  <Trash2 className="size-4" /> Etkinliği sil
+                </summary>
+                <ActionForm action={deleteEvent} className="space-y-4 border-t border-red-100 p-4">
+                  <input type="hidden" name="id" value={event.id} />
+                  <p className="text-sm text-muted">
+                    {eventResponses > 0
+                      ? `Bütün yılları, soruları ve ${eventResponses} yanıtıyla birlikte silinir. Verilmiş sertifikalar artık doğrulanamaz. Gerekirse önce Yanıtlar'dan dışa aktarın. Geri alınamaz.`
+                      : "Bütün yılları, metinleri ve sorularıyla birlikte silinir. Henüz yanıtı yok. Geri alınamaz."}
+                  </p>
+                  {eventResponses > 0 && (
+                    <Field label={`Onaylamak için kısa adını yazın: ${event.slug}`}>
+                      <input name="confirmSlug" autoComplete="off" className={inputClass} />
+                    </Field>
+                  )}
+                  <SubmitButton tone="danger" confirm={`${event.name} bütün yıllarıyla silinsin mi? Bu geri alınamaz.`}>
+                    <Trash2 className="size-4" /> Etkinliği sil
+                  </SubmitButton>
+                </ActionForm>
+              </details>
+            )}
           </Card>
         );
       })}

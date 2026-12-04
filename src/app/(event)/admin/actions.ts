@@ -624,6 +624,38 @@ export async function updateEvent(_: ActionState, formData: FormData) {
   return ok("Etkinlik bilgileri kaydedildi.");
 }
 
+// The site creates these two on start (src/lib/bootstrap.ts), so deleting them would not last.
+const BUILT_IN_EVENTS = ["confdsa", "dsatalks"];
+
+// An event with all its years, questions, sessions and responses. An event with responses needs
+// its short name typed in, since its certificates stop verifying.
+export async function deleteEvent(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const id = objectId.safeParse(text(formData, "id"));
+  if (!id.success) return fail("Etkinlik bulunamadı.");
+  const event = await db.event.findUnique({ where: { id: id.data } });
+  if (!event) return fail("Etkinlik bulunamadı.");
+  if (BUILT_IN_EVENTS.includes(event.slug)) return fail(`${event.name} sitenin kendi etkinliği; silinemez.`);
+  const editionIds = (await db.edition.findMany({ where: { eventId: event.id }, select: { id: true } })).map((e) => e.id);
+  const responses = await db.response.count({ where: { editionId: { in: editionIds } } });
+  if (responses > 0 && text(formData, "confirmSlug") !== event.slug) {
+    return fail(`Bu etkinliğin ${responses} yanıtı var. Silmek için kutuya kısa adını (${event.slug}) yazın.`);
+  }
+  await db.$transaction([
+    db.response.deleteMany({ where: { editionId: { in: editionIds } } }),
+    db.question.deleteMany({ where: { editionId: { in: editionIds } } }),
+    db.surveySession.deleteMany({ where: { editionId: { in: editionIds } } }),
+    db.edition.deleteMany({ where: { eventId: event.id } }),
+    db.event.delete({ where: { id: event.id } }),
+  ]);
+  const jar = await cookies();
+  const chosen = jar.get(ADMIN_EDITION_COOKIE)?.value;
+  if (chosen && editionIds.includes(chosen)) jar.delete({ name: ADMIN_EDITION_COOKIE, path: "/admin" });
+  revalidatePath("/", "layout");
+  revalidatePath("/admin", "layout");
+  return ok(`${event.name} ve bütün yılları silindi.`);
+}
+
 // Only an empty year can go: no responses, not the current one.
 export async function deleteEdition(_: ActionState, formData: FormData) {
   await requireAdmin();
