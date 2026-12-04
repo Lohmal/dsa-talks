@@ -44,7 +44,7 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
 
   return (
     <>
-      <Link href="/admin/responses" className="inline-flex items-center gap-1.5 text-sm font-bold text-muted hover:text-ink">
+      <Link href="/admin/responses" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-muted hover:text-ink">
         <ArrowLeft className="size-4" /> Yanıtlar
       </Link>
       <PageHeader

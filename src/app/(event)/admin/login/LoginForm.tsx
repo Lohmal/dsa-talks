@@ -67,7 +67,7 @@ export default function LoginForm({ next, passwordChanged }: { next: string; pas
             value="back"
             formNoValidate
             disabled={pending}
-            className="inline-flex items-center gap-1.5 text-sm font-bold text-muted hover:text-ink"
+            className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-muted hover:text-ink"
           >
             <ArrowLeft className="size-4" /> Geri dön
           </button>
@@ -77,7 +77,7 @@ export default function LoginForm({ next, passwordChanged }: { next: string; pas
             value="resend"
             formNoValidate
             disabled={pending}
-            className="inline-flex items-center gap-1.5 text-sm font-bold text-brand hover:underline"
+            className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-brand hover:underline"
           >
             <RotateCw className="size-4" /> Kodu tekrar gönder
           </button>

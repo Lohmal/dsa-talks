@@ -20,7 +20,7 @@ export default function ForgotPasswordForm() {
           Bu adres bir yöneticiye aitse, şifre belirleme bağlantısı birkaç dakika içinde gelecek. Bağlantı 1 saat
           geçerlidir. Gelen kutunuzda yoksa istenmeyen (spam) klasörüne de bakın.
         </p>
-        <Link href="/admin/login" className="mt-6 inline-flex items-center gap-1.5 text-sm font-bold text-brand hover:underline">
+        <Link href="/admin/login" className="mt-6 inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-brand hover:underline">
           <ArrowLeft className="size-4" /> Girişe dön
         </Link>
       </div>
@@ -55,7 +55,7 @@ export default function ForgotPasswordForm() {
         Bağlantı gönder
       </button>
       <p className="mt-5 text-center">
-        <Link href="/admin/login" className="inline-flex items-center gap-1.5 text-sm font-bold text-muted hover:text-ink">
+        <Link href="/admin/login" className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-muted hover:text-ink">
           <ArrowLeft className="size-4" /> Girişe dön
         </Link>
       </p>

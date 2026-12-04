@@ -79,7 +79,7 @@ export const buttonTones = {
 
 export function buttonClass(tone: keyof typeof buttonTones = "primary", size: "sm" | "md" = "md") {
   return `inline-flex items-center justify-center gap-2 rounded-xl font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
-    size === "sm" ? "px-3 py-1.5 text-sm" : "px-4 py-2.5 text-sm"
+    size === "sm" ? "min-h-9 min-w-9 px-3 py-1.5 text-sm" : "px-4 py-2.5 text-sm"
   } ${buttonTones[tone]}`;
 }
 

@@ -182,7 +182,7 @@ export default async function SettingsPage() {
         description="Anket sayfasındaki bilgi tablosunda ve toplantı bazındaki sertifikalarda kullanılır."
       >
         <ActionForm action={saveEventInfo}>
-          <fieldset className="mb-5 rounded-xl bg-surface/60 px-4 py-3 ring-1 ring-line">
+          <fieldset className="min-w-0 mb-5 rounded-xl bg-surface/60 px-4 py-3 ring-1 ring-line">
             <legend className="px-1 text-sm font-bold text-ink">Ankette gösterilecek satırlar</legend>
             <p className="mb-2 text-xs text-muted">
               İşareti kaldırılan satır anket sayfasında görünmez ve boş bırakılabilir (örn. ders anketlerinde konuşmacı, tarih ve yer).

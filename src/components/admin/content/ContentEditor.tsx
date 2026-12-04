@@ -340,7 +340,7 @@ function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Jso
   }
   if (isObject(value)) {
     return (
-      <fieldset className="space-y-4 rounded-2xl p-4 ring-1 ring-line">
+      <fieldset className="min-w-0 space-y-4 rounded-2xl p-4 ring-1 ring-line">
         <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-muted">{label}</legend>
         {hint && <p className="-mt-2 text-xs text-muted">{hint}</p>}
         <Fields ctx={ctx} path={path} value={value} template={template} />
@@ -425,7 +425,7 @@ function TextList({ ctx, path, items, lang }: { ctx: Ctx; path: Path; items: str
       <button
         type="button"
         onClick={() => ctx.update(path, [...items, ""])}
-        className="inline-flex items-center gap-1.5 text-sm font-bold text-brand hover:underline"
+        className="inline-flex min-h-10 items-center gap-1.5 text-sm font-bold text-brand hover:underline"
       >
         <Plus className="size-4" /> Ekle
       </button>

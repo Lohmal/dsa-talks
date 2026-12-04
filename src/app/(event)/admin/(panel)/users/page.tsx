@@ -50,7 +50,7 @@ export default async function UsersPage() {
                       {user.name}
                       {user.id === me.id && <Badge tone="navy">Siz</Badge>}
                     </p>
-                    <p className="truncate text-sm text-muted">
+                    <p className="wrap-break-word text-sm text-muted">
                       {user.email} · eklendi {formatDateTime(user.createdAt)}
                     </p>
                   </div>

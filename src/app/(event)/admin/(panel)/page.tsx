@@ -150,7 +150,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
           title="Son yanıtlar"
           padded={false}
           actions={
-            <Link href="/admin/responses" className="inline-flex items-center gap-1 text-sm font-bold text-brand hover:underline">
+            <Link href="/admin/responses" className="inline-flex min-h-10 items-center gap-1 text-sm font-bold text-brand hover:underline">
               Tümü <ArrowRight className="size-4" />
             </Link>
           }

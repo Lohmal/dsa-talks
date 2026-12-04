@@ -105,7 +105,7 @@ export default async function EventsPage() {
                   />
                 </Field>
               </div>
-              <fieldset className="grid gap-2 sm:grid-cols-2">
+              <fieldset className="min-w-0 grid gap-2 sm:grid-cols-2">
                 <legend className="mb-2 text-sm font-bold text-ink">Kopyalanacaklar (kopya yeni yıla aittir)</legend>
                 {[
                   { name: "texts", label: "Metinler ve bilgiler", on: true },
@@ -240,7 +240,7 @@ export default async function EventsPage() {
             <input type="checkbox" name="surveyOnly" className="size-4 accent-brand" />
             Yalnızca anket (ders anketi gibi; sitede görünmesin)
           </label>
-          <fieldset className="space-y-3 rounded-2xl p-4 ring-1 ring-line">
+          <fieldset className="min-w-0 space-y-3 rounded-2xl p-4 ring-1 ring-line">
             <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-muted">Katılımcılar</legend>
             <Field
               label="Kabul edilen e-posta uzantıları"
