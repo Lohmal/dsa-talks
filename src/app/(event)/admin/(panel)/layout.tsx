@@ -30,6 +30,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
       <AdminNav
         user={user}
         editions={editions}
+        hasCourses={grouped}
         current={{
           id: edition.id,
           label: `${edition.event.name} ${edition.year}`,

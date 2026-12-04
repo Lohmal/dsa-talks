@@ -57,7 +57,8 @@ export type CurrentEdition = EditionChoice & { siteHref: string | null; surveyHr
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 type User = { name: string; email: string };
-type Props = { user: User; editions: EditionChoice[]; current: CurrentEdition };
+// hasCourses: whether any survey-only event exists (the course comparison needs one).
+type Props = { user: User; editions: EditionChoice[]; current: CurrentEdition; hasCourses: boolean };
 
 // Navy sidebar, fixed on large screens. On phones and tablets a top bar with a menu button
 // opens the same sidebar as a drawer from the left.
@@ -166,7 +167,7 @@ function Brand() {
   );
 }
 
-function SidebarContent({ user, editions, current, onNavigate }: Props & { onNavigate?: () => void }) {
+function SidebarContent({ user, editions, current, hasCourses, onNavigate }: Props & { onNavigate?: () => void }) {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));
 
@@ -184,7 +185,7 @@ function SidebarContent({ user, editions, current, onNavigate }: Props & { onNav
           <div key={group.title}>
             <p className="mb-2 px-3 text-[0.65rem] font-bold uppercase tracking-[0.25em] text-white/40">{group.title}</p>
             <ul className="space-y-1">
-              {group.items.map(({ href, label, icon: Icon }) => {
+              {group.items.filter(({ href }) => hasCourses || href !== "/admin/courses").map(({ href, label, icon: Icon }) => {
                 const active = isActive(href);
                 return (
                   <li key={href}>
