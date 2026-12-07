@@ -8,7 +8,8 @@ import { z } from "zod";
 import { signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
-import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, editionLabel, emailDomains, eventContent, getEdition } from "@/lib/editions";
+import type { Event } from "@prisma/client";
+import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, editionLabel, emailDomains, eventContent, getEdition, type EditionWithEvent } from "@/lib/editions";
 import { seedQuestions } from "@/lib/bootstrap";
 import { eventDefaults } from "@/content/event";
 import { fromIstanbul } from "@/lib/time";
@@ -537,7 +538,144 @@ async function chooseEdition(id: string) {
   (await cookies()).set(ADMIN_EDITION_COOKIE, id, { httpOnly: true, sameSite: "lax", path: "/admin", maxAge: 60 * 60 * 24 * 365 });
 }
 
-// A new event (always the one-page event template), with its first year and the default questions.
+type CopyFlags = { texts: boolean; speakers: boolean; committees: boolean; questions: boolean; survey: boolean };
+
+// Resolves a copy selector value: either "year:<eventId>:<year>" (all surveys of that year)
+// or a single edition ObjectId.
+async function resolveCopySources(raw: string): Promise<EditionWithEvent[]> {
+  if (!raw) return [];
+  const yearMatch = /^year:([a-f0-9]{24}):(\d{4})$/.exec(raw);
+  if (yearMatch) {
+    const [, eventId, yearStr] = yearMatch;
+    const event = await db.event.findUnique({ where: { id: eventId } });
+    if (!event) return [];
+    const editions = await db.edition.findMany({
+      where: { eventId, year: Number(yearStr) },
+      orderBy: { createdAt: "asc" },
+    });
+    return editions.map((edition) => ({ ...edition, event }));
+  }
+  const single = await getEdition(raw);
+  return single ? [single] : [];
+}
+
+async function copyQuestions(sourceEditionId: string, targetEditionId: string) {
+  const questions = await db.question.findMany({ where: { editionId: sourceEditionId }, orderBy: { order: "asc" } });
+  // Copy questions first so we know each new ID, then remap conditional showIf references.
+  const idMap = new Map<string, string>();
+  for (const [order, q] of questions.entries()) {
+    const created = await db.question.create({
+      data: {
+        editionId: targetEditionId,
+        order,
+        type: q.type,
+        textTr: q.textTr,
+        textEn: q.textEn,
+        required: q.required,
+        options: q.options,
+        allowOther: q.allowOther,
+        singleChoice: q.singleChoice,
+      },
+      select: { id: true },
+    });
+    idMap.set(q.id, created.id);
+  }
+  for (const q of questions) {
+    if (!q.showIf) continue;
+    const newId = idMap.get(q.id);
+    const newParentId = idMap.get(q.showIf.questionId);
+    if (!newId || !newParentId) continue;
+    await db.question.update({
+      where: { id: newId },
+      data: { showIf: { ...q.showIf, questionId: newParentId } },
+    });
+  }
+}
+
+async function cloneOneEdition({
+  source,
+  targetEvent,
+  year,
+  label,
+  surveySlug,
+  copy,
+  participantOverride,
+}: {
+  source: EditionWithEvent;
+  targetEvent: Event;
+  year: number;
+  label: string | null;
+  surveySlug: string | null;
+  copy: CopyFlags;
+  participantOverride?: { anonymous: boolean; emailDomains: string; certificates?: false } | null;
+}) {
+  const conference = source.event.template === "CONFERENCE";
+  const resolved = (conference ? conferenceContent(source) : eventContent(source)) as Record<string, unknown>;
+  if (!hasContent(source.content)) {
+    await db.edition.update({ where: { id: source.id }, data: { content: JSON.parse(JSON.stringify(resolved)) } });
+  }
+
+  const crossEvent = source.eventId !== targetEvent.id;
+  const content: Record<string, unknown> = {};
+  if (copy.texts) {
+    const messages = JSON.parse(JSON.stringify(resolved.messages)) as Record<string, Record<string, unknown>>;
+    if (crossEvent && messages?.meta) {
+      messages.meta = { ...messages.meta, name: { tr: targetEvent.name, en: targetEvent.name } };
+    }
+    content.messages = messages;
+    content.site = resolved.site;
+    if (conference) content.pages = resolved.pages;
+  }
+  content.speakers = copy.speakers ? resolved.speakers : [];
+  if (copy.committees) content.committees = resolved.committees;
+
+  const survey = copy.survey
+    ? {
+        mode: source.mode,
+        eventName: crossEvent ? targetEvent.name : source.eventName,
+        speakersText: crossEvent ? "" : source.speakersText,
+        eventDateTr: source.eventDateTr,
+        eventDateEn: source.eventDateEn,
+        venueTr: source.venueTr,
+        venueEn: source.venueEn,
+        certificateDate: source.certificateDate,
+        certificateLogo: source.certificateLogo,
+        showEventName: source.showEventName,
+        showSpeaker: source.showSpeaker,
+        showDateTime: source.showDateTime,
+        showVenue: source.showVenue,
+      }
+    : { eventName: targetEvent.name, speakersText: "", eventDateTr: "", eventDateEn: "", venueTr: "", venueEn: "", certificateDate: "" };
+
+  const participants = participantOverride ?? {
+    anonymous: source.anonymous,
+    emailDomains: source.emailDomains,
+    certificates: source.certificates,
+  };
+
+  const edition = await db.edition.create({
+    data: {
+      eventId: targetEvent.id,
+      year,
+      label,
+      surveySlug,
+      content: JSON.parse(JSON.stringify(content)),
+      ...survey,
+      ...participants,
+    },
+  });
+
+  if (copy.questions) {
+    await copyQuestions(source.id, edition.id);
+  } else {
+    await seedQuestions(edition.id);
+  }
+
+  return edition;
+}
+
+// A new event (always the one-page event template), with its first year and either the default
+// texts/questions or copies from an existing event/course year or survey.
 export async function createEvent(_: ActionState, formData: FormData) {
   await requireAdmin();
   const parsed = z
@@ -550,10 +688,56 @@ export async function createEvent(_: ActionState, formData: FormData) {
     });
   if (!parsed.success) return fail(firstError(parsed.error));
   const { name, slug, prefix, year } = parsed.data;
-  const surveyOnly = formData.get("surveyOnly") === "on";
-  const participants = participantsOf(formData);
-  if ("error" in participants) return fail(participants.error);
   if (slug === "confdsa" || (await db.event.findUnique({ where: { slug } }))) return fail("Bu kısa adla bir etkinlik zaten var.");
+
+  const copyFrom = text(formData, "copyFrom");
+  const sources = copyFrom ? await resolveCopySources(copyFrom) : [];
+  if (copyFrom && !sources.length) return fail("Kopyalanacak etkinlik veya anket bulunamadı.");
+  if (sources.length && sources[0].event.template !== "EVENT") {
+    return fail("Konferans şablonundan etkinlik kopyalanamaz.");
+  }
+
+  // Multiple surveys in the same year require a survey-only course event.
+  const surveyOnly = formData.get("surveyOnly") === "on" || sources.length > 1;
+  const copyParticipants = sources.length > 0 && formData.get("copyParticipants") === "on";
+  const participants = copyParticipants ? null : participantsOf(formData);
+  if (participants && "error" in participants) return fail(participants.error);
+
+  const last = await db.event.findFirst({ orderBy: { order: "desc" }, select: { order: true } });
+  const event = await db.event.create({
+    data: { slug, name, template: "EVENT", certificatePrefix: prefix, currentYear: year, order: (last?.order ?? 0) + 1, surveyOnly },
+  });
+
+  if (sources.length > 0) {
+    const copy: CopyFlags = {
+      texts: formData.get("copyTexts") === "on",
+      questions: formData.get("copyQuestions") === "on",
+      survey: formData.get("copySurvey") === "on",
+      speakers: false,
+      committees: !surveyOnly && formData.get("copyCommittees") === "on",
+    };
+    const isWholeYear = copyFrom.startsWith("year:");
+    const created = [];
+    for (const src of sources) {
+      const edition = await cloneOneEdition({
+        source: src,
+        targetEvent: event,
+        year,
+        label: src.label,
+        surveySlug: isWholeYear ? src.surveySlug : null,
+        copy,
+        participantOverride: participants ? participants.data : null,
+      });
+      created.push(edition);
+    }
+    await chooseEdition(created[0].id);
+    revalidatePath("/", "layout");
+    return ok(
+      created.length > 1
+        ? `${name} ${year} (${created.length} anket) kopyalanarak oluşturuldu ve panelde seçildi.`
+        : `${editionLabel({ ...created[0], event })} kopyalanarak oluşturuldu ve panelde seçildi.`,
+    );
+  }
 
   // Starts from the texts of the event template with its own name and no speakers yet.
   const content = eventDefaults();
@@ -582,10 +766,6 @@ export async function createEvent(_: ActionState, formData: FormData) {
       },
     };
   }
-  const last = await db.event.findFirst({ orderBy: { order: "desc" }, select: { order: true } });
-  const event = await db.event.create({
-    data: { slug, name, template: "EVENT", certificatePrefix: prefix, currentYear: year, order: (last?.order ?? 0) + 1, surveyOnly },
-  });
   const edition = await db.edition.create({
     data: {
       eventId: event.id,
@@ -593,7 +773,7 @@ export async function createEvent(_: ActionState, formData: FormData) {
       content: JSON.parse(JSON.stringify({ ...content, messages, speakers: [] })),
       // A course survey usually gives no certificate; it can be switched on in Anket Ayarları.
       ...(surveyOnly && { certificates: false, showSpeaker: false, showDateTime: false, showVenue: false }),
-      ...participants.data,
+      ...(participants ? participants.data : {}),
       eventName: name,
       speakersText: "",
       eventDateTr: "",
@@ -609,35 +789,92 @@ export async function createEvent(_: ActionState, formData: FormData) {
 }
 
 // A new year of an event, or (for survey-only events such as courses) an additional named survey
-// in the same or another year. The chosen parts are copied from an earlier edition (copies only).
+// (or a full year of surveys) copied from the same or another event/course.
 export async function createEdition(_: ActionState, formData: FormData) {
   await requireAdmin();
-  const source = await getEdition(text(formData, "sourceId"));
-  if (!source) return fail("Kopyalanacak kayıt bulunamadı.");
+  const rawSource = text(formData, "sourceId");
+  const sources = await resolveCopySources(rawSource);
+  if (!sources.length) return fail("Kopyalanacak kayıt bulunamadı.");
+
+  const targetIdRaw = text(formData, "targetEventId");
+  const targetEvent = targetIdRaw
+    ? objectId.safeParse(targetIdRaw).success
+      ? await db.event.findUnique({ where: { id: targetIdRaw } })
+      : null
+    : sources[0].event;
+  if (!targetEvent) return fail("Hedef etkinlik bulunamadı.");
+  if (sources[0].event.template !== targetEvent.template) {
+    return fail("Farklı şablonlar arasında kopyalama yapılamaz.");
+  }
+
   const year = yearSchema.safeParse(text(formData, "year"));
   if (!year.success) return fail(firstError(year.error));
 
   const sameYear = await db.edition.findMany({
-    where: { eventId: source.eventId, year: year.data },
+    where: { eventId: targetEvent.id, year: year.data },
     select: { id: true, surveySlug: true },
   });
 
-  const isCourse = source.event.surveyOnly === true;
-  const label = isCourse ? text(formData, "label").slice(0, 60) || null : null;
+  const copy = (key: string) => formData.get(key) === "on";
+  const copyFlags: CopyFlags = {
+    texts: copy("texts"),
+    speakers: copy("speakers"),
+    committees: copy("committees"),
+    questions: copy("questions"),
+    survey: copy("survey"),
+  };
+
+  const isCourse = targetEvent.surveyOnly === true;
+  const isWholeYear = rawSource.startsWith("year:");
+
+  if (isWholeYear) {
+    if (!isCourse && sources.length > 1) {
+      return fail("Aynı yılda birden fazla anket yalnızca ders anketlerine kopyalanabilir.");
+    }
+    const existingSlugs = new Set(sameYear.map((e) => e.surveySlug ?? ""));
+    const collision = sources.find((src) => existingSlugs.has(src.surveySlug ?? ""));
+    if (collision) {
+      return fail(
+        collision.surveySlug
+          ? `${targetEvent.name} ${year.data} için “${collision.surveySlug}” adresli bir anket zaten var.`
+          : `${targetEvent.name} ${year.data} için ana anket zaten var.`,
+      );
+    }
+    const created = [];
+    for (const src of sources) {
+      const edition = await cloneOneEdition({
+        source: src,
+        targetEvent,
+        year: year.data,
+        label: isCourse ? src.label : null,
+        surveySlug: isCourse ? src.surveySlug : null,
+        copy: copyFlags,
+      });
+      created.push(edition);
+    }
+    if (copy("makeCurrent")) await db.event.update({ where: { id: targetEvent.id }, data: { currentYear: year.data } });
+    await chooseEdition(created[0].id);
+    revalidatePath("/", "layout");
+    return ok(`${targetEvent.name} ${year.data} için ${created.length} anket kopyalandı ve panelde seçildi.`);
+  }
+
+  const source = sources[0];
+  const rawLabel = isCourse ? text(formData, "label").slice(0, 60) : "";
+  const label = isCourse ? rawLabel || (source.eventId !== targetEvent.id ? source.label : null) : null;
   let surveySlug: string | null = null;
 
   if (!isCourse) {
-    if (sameYear.length > 0) return fail(`${source.event.name} ${year.data} zaten var.`);
+    if (sameYear.length > 0) return fail(`${targetEvent.name} ${year.data} zaten var.`);
   } else {
     const rawSlug = text(formData, "surveySlug").toLowerCase();
     if (sameYear.length > 0) {
       // Another survey already exists in this year: give this one its own URL slug.
-      const candidate = rawSlug || (label ? slugifySurvey(label) : "");
+      const candidate = rawSlug || (source.eventId !== targetEvent.id && source.surveySlug ? source.surveySlug : "") || (label ? slugifySurvey(label) : "");
       if (!candidate) return fail("Aynı yılda yeni anket açmak için anket adı veya kısa adres yazın.");
       const parsedSlug = slugSchema.safeParse(candidate);
       if (!parsedSlug.success) return fail(firstError(parsedSlug.error));
       if (sameYear.some((e) => e.surveySlug === parsedSlug.data)) {
-        return fail(`${source.event.name} ${year.data} için “${parsedSlug.data}” adresli bir anket zaten var.`);
+        return fail(`${targetEvent.name} ${year.data} için “${parsedSlug.data}” adresli bir anket zaten var.`);
       }
       surveySlug = parsedSlug.data;
     } else if (rawSlug) {
@@ -647,92 +884,18 @@ export async function createEdition(_: ActionState, formData: FormData) {
     }
   }
 
-  const copy = (key: string) => formData.get(key) === "on";
-  const conference = source.event.template === "CONFERENCE";
-  const resolved = (conference ? conferenceContent(source) : eventContent(source)) as Record<string, unknown>;
-  if (!hasContent(source.content)) {
-    await db.edition.update({ where: { id: source.id }, data: { content: JSON.parse(JSON.stringify(resolved)) } });
-  }
-
-  const content: Record<string, unknown> = {};
-  if (copy("texts")) {
-    content.messages = resolved.messages;
-    content.site = resolved.site;
-    if (conference) content.pages = resolved.pages;
-  }
-  content.speakers = copy("speakers") ? resolved.speakers : [];
-  if (copy("committees")) content.committees = resolved.committees;
-
-  const survey = copy("survey")
-    ? {
-        mode: source.mode,
-        eventName: source.eventName,
-        speakersText: source.speakersText,
-        eventDateTr: source.eventDateTr,
-        eventDateEn: source.eventDateEn,
-        venueTr: source.venueTr,
-        venueEn: source.venueEn,
-        certificateDate: source.certificateDate,
-        certificateLogo: source.certificateLogo,
-        showEventName: source.showEventName,
-        showSpeaker: source.showSpeaker,
-        showDateTime: source.showDateTime,
-        showVenue: source.showVenue,
-      }
-    : { eventName: source.event.name, speakersText: "", eventDateTr: "", eventDateEn: "", venueTr: "", venueEn: "", certificateDate: "" };
-  const edition = await db.edition.create({
-    data: {
-      eventId: source.eventId,
-      year: year.data,
-      label,
-      surveySlug,
-      content: JSON.parse(JSON.stringify(content)),
-      ...survey,
-      // Who may answer stays the same from year to year (e.g. a course: anonymous, university addresses only).
-      anonymous: source.anonymous,
-      emailDomains: source.emailDomains,
-      certificates: source.certificates,
-    },
+  const edition = await cloneOneEdition({
+    source,
+    targetEvent,
+    year: year.data,
+    label,
+    surveySlug,
+    copy: copyFlags,
   });
-
-  if (copy("questions")) {
-    const questions = await db.question.findMany({ where: { editionId: source.id }, orderBy: { order: "asc" } });
-    // Copy questions first so we know each new ID, then remap conditional showIf references.
-    const idMap = new Map<string, string>();
-    for (const [order, q] of questions.entries()) {
-      const created = await db.question.create({
-        data: {
-          editionId: edition.id,
-          order,
-          type: q.type,
-          textTr: q.textTr,
-          textEn: q.textEn,
-          required: q.required,
-          options: q.options,
-          allowOther: q.allowOther,
-          singleChoice: q.singleChoice,
-        },
-        select: { id: true },
-      });
-      idMap.set(q.id, created.id);
-    }
-    for (const q of questions) {
-      if (!q.showIf) continue;
-      const newId = idMap.get(q.id);
-      const newParentId = idMap.get(q.showIf.questionId);
-      if (!newId || !newParentId) continue;
-      await db.question.update({
-        where: { id: newId },
-        data: { showIf: { ...q.showIf, questionId: newParentId } },
-      });
-    }
-  } else {
-    await seedQuestions(edition.id);
-  }
-  if (copy("makeCurrent")) await db.event.update({ where: { id: source.eventId }, data: { currentYear: year.data } });
+  if (copy("makeCurrent")) await db.event.update({ where: { id: targetEvent.id }, data: { currentYear: year.data } });
   await chooseEdition(edition.id);
   revalidatePath("/", "layout");
-  return ok(`${editionLabel({ ...edition, event: source.event })} oluşturuldu ve panelde seçildi.`);
+  return ok(`${editionLabel({ ...edition, event: targetEvent })} oluşturuldu ve panelde seçildi.`);
 }
 
 // Sets or clears the display name (label) of a survey-only edition (e.g. "Ara Dönem", "Dönem Sonu").

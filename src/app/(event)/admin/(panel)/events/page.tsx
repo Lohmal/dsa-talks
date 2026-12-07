@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { CalendarPlus, ChevronDown, ExternalLink, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { CalendarPlus, ChevronDown, ExternalLink, Pencil, Star, Trash2 } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { editionLabel, editionPath, listEvents, surveyPath } from "@/lib/editions";
 import { Badge, Card, Field, PageHeader, inputClass } from "@/components/admin/ui";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
-import Select from "@/components/admin/Select";
+import Select, { type SelectOption } from "@/components/admin/Select";
+import NewEventForm, { type CopySourceOption } from "@/components/admin/NewEventForm";
 import {
   createEdition,
   createEvent,
@@ -30,6 +31,59 @@ export default async function EventsPage() {
   const responsesOf = (id: string) => counts.find((c) => c.editionId === id)?._count._all ?? 0;
   const nextYear = new Date().getFullYear() + 1;
   const courses = events.filter((event) => event.surveyOnly);
+
+  // Build copy options for one event (whole multi-survey years + individual editions).
+  const optionsOfEvent = (
+    event: (typeof events)[number],
+    group: string,
+    includeWholeYears: boolean,
+  ): CopySourceOption[] => {
+    const out: CopySourceOption[] = [];
+    const years = [...new Set(event.editions.map((e) => e.year))];
+    for (const year of years) {
+      const inYear = event.editions.filter((e) => e.year === year);
+      if (includeWholeYears && inYear.length > 1) {
+        out.push({
+          value: `year:${event.id}:${year}`,
+          label: `${event.name} ${year} · tüm anketler (${inYear.length} anket)`,
+          hint: inYear.map((e) => e.label || "Ana anket").join(", "),
+          group,
+          surveyOnly: event.surveyOnly === true,
+          multiSurvey: true,
+        });
+      }
+      for (const edition of inYear) {
+        out.push({
+          value: edition.id,
+          label: editionLabel({ ...edition, event }),
+          group,
+          surveyOnly: event.surveyOnly === true,
+        });
+      }
+    }
+    return out;
+  };
+
+  // Copy choices for "Yeni etkinlik" (all EVENT-template courses and events).
+  const newEventCopyOptions: CopySourceOption[] = [
+    { value: "", label: "Kopyalama (varsayılan metin ve sorularla başla)" },
+    ...events
+      .filter((e) => e.template === "EVENT" && e.surveyOnly)
+      .flatMap((e) => optionsOfEvent(e, "Ders anketleri", true)),
+    ...events
+      .filter((e) => e.template === "EVENT" && !e.surveyOnly)
+      .flatMap((e) => optionsOfEvent(e, "Etkinlikler", false)),
+  ];
+
+  // Copy choices for "Yeni yıl aç / Yeni anket ekle" inside a specific event card:
+  // own editions first, then other same-template events/courses.
+  const copyOptionsFor = (target: (typeof events)[number]): SelectOption[] => [
+    ...optionsOfEvent(target, "Bu etkinlik", target.surveyOnly === true),
+    ...events
+      .filter((other) => other.id !== target.id && other.template === target.template)
+      .sort((a, b) => Number(!!b.surveyOnly) - Number(!!a.surveyOnly))
+      .flatMap((other) => optionsOfEvent(other, "Diğer dersler ve etkinlikler", target.surveyOnly === true)),
+  ];
 
   const eventCard = (event: (typeof events)[number]) => {
     const latest = event.editions[0];
@@ -134,6 +188,7 @@ export default async function EventsPage() {
               <CalendarPlus className="size-4 text-brand" /> {isCourse ? "Yeni anket ekle (aynı yıl veya yeni yıl)" : "Yeni yıl aç"}
             </summary>
             <ActionForm action={createEdition} className="space-y-4 border-t border-line p-4">
+              <input type="hidden" name="targetEventId" value={event.id} />
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field
                   label="Yıl"
@@ -146,28 +201,30 @@ export default async function EventsPage() {
                     className={inputClass}
                   />
                 </Field>
-                <Field label={isCourse ? "Şu anketten kopyala" : "Şu yıldan kopyala"}>
+                <Field
+                  label={isCourse ? "Şu anketten veya dersten kopyala" : "Şu yıldan veya etkinlikten kopyala"}
+                  hint={isCourse ? "Başka bir dersin tek bir anketini ya da o yılın tüm anketlerini birden kopyalayabilirsiniz." : undefined}
+                >
                   <Select
                     name="sourceId"
-                    label={isCourse ? "Şu anketten kopyala" : "Şu yıldan kopyala"}
+                    label={isCourse ? "Şu anketten veya dersten kopyala" : "Şu yıldan veya etkinlikten kopyala"}
                     defaultValue={latest.id}
-                    options={event.editions.map((edition) => ({
-                      value: edition.id,
-                      label: editionLabel({ ...edition, event }),
-                    }))}
+                    options={copyOptionsFor(event)}
+                    searchable
+                    searchPlaceholder="Etkinlik, ders veya anket ara…"
                   />
                 </Field>
                 {isCourse && (
                   <>
                     <Field
                       label="Anket adı"
-                      hint="Panelde, sekme başlığında ve QR dosyasında görünür (örn. Ara Dönem, Dönem Sonu)."
+                      hint="Panelde, sekme başlığında ve QR dosyasında görünür (tüm yıl kopyalanıyorsa boş bırakabilirsiniz)."
                     >
                       <input name="label" placeholder="Dönem Sonu" className={inputClass} />
                     </Field>
                     <Field
                       label="Kısa adres (isteğe bağlı)"
-                      hint={`/etkinlikler/${event.slug}/anket/kisa-ad — boş bırakılırsa anket adından otomatik oluşur.`}
+                      hint={`/etkinlikler/${event.slug}/anket/kisa-ad — boş bırakılırsa anket adından veya kaynaktan otomatik oluşur.`}
                     >
                       <input name="surveySlug" placeholder="donem-sonu" className={inputClass} />
                     </Field>
@@ -303,51 +360,9 @@ export default async function EventsPage() {
 
       <Card
         title="Yeni etkinlik"
-        description="Tek sayfalık etkinlik şablonuyla açılır (DSATalks gibi) ve /etkinlikler sayfasında listelenir. Ders anketi gibi yalnızca anketi kullanılacaksa “Yalnızca anket”i işaretleyin: sitede hiç görünmez, anketi /etkinlikler/kisa-ad/anket adresinde açılır ve sertifika kapalı başlar."
+        description="Tek sayfalık etkinlik şablonuyla açılır (DSATalks gibi) ve /etkinlikler sayfasında listelenir. Ders anketi gibi yalnızca anketi kullanılacaksa “Yalnızca anket”i işaretleyin. Mevcut bir dersin veya etkinliğin tüm anketlerini tek seferde kopyalayarak da başlayabilirsiniz."
       >
-        <ActionForm action={createEvent} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Ad">
-              <input name="name" placeholder="Veri Günleri" className={inputClass} />
-            </Field>
-            <Field label="Kısa ad (adres)" hint="/etkinlikler/kisa-ad">
-              <input name="slug" placeholder="veri-gunleri" className={inputClass} />
-            </Field>
-            <Field label="Sertifika öneki">
-              <input name="prefix" placeholder="VG" className={inputClass} />
-            </Field>
-            <Field label="İlk yıl">
-              <input name="year" type="number" defaultValue={new Date().getFullYear()} className={inputClass} />
-            </Field>
-          </div>
-          <label className="flex w-fit items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink ring-1 ring-line">
-            <input type="checkbox" name="surveyOnly" className="size-4 accent-brand" />
-            Yalnızca anket (ders anketi gibi; sitede görünmesin)
-          </label>
-          <fieldset className="min-w-0 space-y-3 rounded-2xl p-4 ring-1 ring-line">
-            <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-muted">Katılımcılar</legend>
-            <Field
-              label="Kabul edilen e-posta uzantıları"
-              hint="Boş bırakılırsa her adres kabul edilir. Birden fazlasını virgülle ayırın, örn. ogr.atu.edu.tr, atu.edu.tr"
-            >
-              <input name="emailDomains" placeholder="ogr.atu.edu.tr, atu.edu.tr" className={inputClass} />
-            </Field>
-            <label className="flex items-start gap-3 rounded-xl px-3 py-3 text-sm ring-1 ring-line">
-              <input type="checkbox" name="anonymous" className="mt-0.5 size-4 accent-brand" />
-              <span>
-                <span className="block font-bold text-ink">Anonim anket</span>
-                <span className="block text-muted">
-                  Ad soyad sorulmaz; e-posta geri çözülemeyecek biçimde saklanır, kimin hangi yanıtı verdiği görünmez.
-                  Sertifika verilemez.
-                </span>
-              </span>
-            </label>
-            <p className="text-xs text-muted">Bu ayarlar ilk yıl için geçerlidir; sonra Anket Ayarları → Katılımcılar’dan değiştirilebilir.</p>
-          </fieldset>
-          <SubmitButton>
-            <Plus className="size-4" /> Etkinliği oluştur
-          </SubmitButton>
-        </ActionForm>
+        <NewEventForm action={createEvent} defaultYear={new Date().getFullYear()} copyOptions={newEventCopyOptions} />
       </Card>
     </>
   );

@@ -1,0 +1,150 @@
+"use client";
+
+import { useState } from "react";
+import { Plus } from "lucide-react";
+import { ActionForm, SubmitButton, type FormAction } from "./forms";
+import { Field, inputClass } from "./ui";
+import Select, { type SelectOption } from "./Select";
+
+export type CopySourceOption = SelectOption & {
+  surveyOnly?: boolean;
+  multiSurvey?: boolean;
+};
+
+// Form for creating a new event or course, optionally cloning all surveys, texts, questions
+// (including conditional follow-ups) and participant settings from an existing event/course.
+export default function NewEventForm({
+  action,
+  defaultYear,
+  copyOptions,
+}: {
+  action: FormAction;
+  defaultYear: number;
+  copyOptions: CopySourceOption[];
+}) {
+  const [copyFrom, setCopyFrom] = useState("");
+  const [surveyOnly, setSurveyOnly] = useState(false);
+  const [copyParticipants, setCopyParticipants] = useState(true);
+
+  const selected = copyOptions.find((o) => o.value === copyFrom);
+  const copying = copyFrom !== "";
+  const mustBeSurveyOnly = selected?.multiSurvey === true;
+
+  const onCopyChange = (next: string) => {
+    setCopyFrom(next);
+    const option = copyOptions.find((o) => o.value === next);
+    if (option?.surveyOnly || option?.multiSurvey) setSurveyOnly(true);
+  };
+
+  return (
+    <ActionForm action={action} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label="Ad">
+          <input name="name" placeholder="DSA102 – Veri Yapıları" className={inputClass} />
+        </Field>
+        <Field label="Kısa ad (adres)" hint="/etkinlikler/kisa-ad">
+          <input name="slug" placeholder="dsa102" className={inputClass} />
+        </Field>
+        <Field label="Sertifika öneki">
+          <input name="prefix" placeholder="DSA102" className={inputClass} />
+        </Field>
+        <Field label="İlk yıl">
+          <input name="year" type="number" defaultValue={defaultYear} className={inputClass} />
+        </Field>
+      </div>
+
+      {copyOptions.length > 1 && (
+        <div className="rounded-2xl bg-surface p-4 ring-1 ring-line">
+          <Field
+            label="Şu etkinlikten / dersten kopyala (isteğe bağlı)"
+            hint="Başka bir dersin tüm anketlerini (ör. Dönem İçi + Dönem Sonu + AKTS) veya tek bir anketi yeni etkinliğe kopyalayabilirsiniz."
+          >
+            <Select
+              name="copyFrom"
+              label="Kopyalanacak kaynak"
+              options={copyOptions}
+              value={copyFrom}
+              onChange={onCopyChange}
+              searchable
+              searchPlaceholder="Etkinlik, ders veya anket ara…"
+            />
+          </Field>
+
+          {copying && (
+            <fieldset className="mt-4 min-w-0 grid gap-2 sm:grid-cols-2">
+              <legend className="mb-2 text-xs font-extrabold uppercase tracking-wider text-muted">Kopyalanacaklar</legend>
+              <label className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
+                <input type="checkbox" name="copyTexts" defaultChecked className="size-4 accent-brand" />
+                Metinler ve başlıklar (ders adı yeni adla güncellenir)
+              </label>
+              <label className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
+                <input type="checkbox" name="copyQuestions" defaultChecked className="size-4 accent-brand" />
+                Anket soruları (koşullu sorular dahil)
+              </label>
+              <label className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
+                <input type="checkbox" name="copySurvey" defaultChecked className="size-4 accent-brand" />
+                Anket bilgileri (dönem, görünür satırlar)
+              </label>
+              <label className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
+                <input
+                  type="checkbox"
+                  name="copyParticipants"
+                  checked={copyParticipants}
+                  onChange={(e) => setCopyParticipants(e.target.checked)}
+                  className="size-4 accent-brand"
+                />
+                Katılımcı ve sertifika ayarları (anonimlik, e-posta uzantıları)
+              </label>
+              {!surveyOnly && (
+                <label className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
+                  <input type="checkbox" name="copyCommittees" defaultChecked className="size-4 accent-brand" />
+                  Kurullar
+                </label>
+              )}
+            </fieldset>
+          )}
+        </div>
+      )}
+
+      <label className="flex w-fit items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink ring-1 ring-line">
+        <input
+          type="checkbox"
+          name="surveyOnly"
+          checked={surveyOnly || mustBeSurveyOnly}
+          disabled={mustBeSurveyOnly}
+          onChange={(e) => setSurveyOnly(e.target.checked)}
+          className="size-4 accent-brand"
+        />
+        {mustBeSurveyOnly && <input type="hidden" name="surveyOnly" value="on" />}
+        Yalnızca anket (ders anketi gibi; sitede görünmesin)
+      </label>
+
+      {(!copying || !copyParticipants) && (
+        <fieldset className="min-w-0 space-y-3 rounded-2xl p-4 ring-1 ring-line">
+          <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-muted">Katılımcılar</legend>
+          <Field
+            label="Kabul edilen e-posta uzantıları"
+            hint="Boş bırakılırsa her adres kabul edilir. Birden fazlasını virgülle ayırın, örn. ogr.atu.edu.tr, atu.edu.tr"
+          >
+            <input name="emailDomains" placeholder="ogr.atu.edu.tr, atu.edu.tr" className={inputClass} />
+          </Field>
+          <label className="flex items-start gap-3 rounded-xl px-3 py-3 text-sm ring-1 ring-line">
+            <input type="checkbox" name="anonymous" className="mt-0.5 size-4 accent-brand" />
+            <span>
+              <span className="block font-bold text-ink">Anonim anket</span>
+              <span className="block text-muted">
+                Ad soyad sorulmaz; e-posta geri çözülemeyecek biçimde saklanır, kimin hangi yanıtı verdiği görünmez.
+                Sertifika verilemez.
+              </span>
+            </span>
+          </label>
+          <p className="text-xs text-muted">Bu ayarlar ilk yıl için geçerlidir; sonra Anket Ayarları → Katılımcılar’dan değiştirilebilir.</p>
+        </fieldset>
+      )}
+
+      <SubmitButton>
+        <Plus className="size-4" /> {copying ? "Kopyalayarak oluştur" : "Etkinliği oluştur"}
+      </SubmitButton>
+    </ActionForm>
+  );
+}
