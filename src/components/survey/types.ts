@@ -1,5 +1,7 @@
 // Plain data passed from a survey page (server) to the survey UI (client).
 
+import type { QuestionConditionData } from "@/lib/conditions";
+
 type Bilingual = { tr: string; en: string };
 
 export type SurveyQuestion = {
@@ -10,6 +12,8 @@ export type SurveyQuestion = {
   required: boolean;
   options: Bilingual[]; // CHOICE
   allowOther: boolean; // CHOICE
+  singleChoice: boolean; // CHOICE: radio instead of checkboxes
+  showIf: QuestionConditionData | null; // conditional visibility
 };
 
 export type SurveyTalk = { speaker: string; title: Bilingual };

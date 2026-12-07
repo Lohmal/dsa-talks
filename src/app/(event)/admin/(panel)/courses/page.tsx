@@ -24,26 +24,29 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
 
   const courses = (
     await Promise.all(
-      events.map(async (event) => {
-        const edition = event.editions.find((e) => e.year === (chosen ?? event.currentYear));
-        if (!edition) return null;
-        const [responses, questions] = await Promise.all([
-          db.response.findMany({ where: { editionId: edition.id }, select: { answers: true } }),
-          getQuestions(edition.id),
-        ]);
-        const stats = ratingStats(responses, questions);
-        return { event, edition, responses: responses.length, stats, average: overallAverage(stats) };
+      events.flatMap((event) => {
+        const targetYear = chosen ?? event.currentYear;
+        const matched = event.editions.filter((e) => e.year === targetYear);
+        return matched.map(async (edition) => {
+          const [responses, questions] = await Promise.all([
+            db.response.findMany({ where: { editionId: edition.id }, select: { answers: true } }),
+            getQuestions(edition.id),
+          ]);
+          const stats = ratingStats(responses, questions);
+          const displayName = edition.label ? `${event.name} · ${edition.label}` : event.name;
+          return { event, edition, displayName, responses: responses.length, stats, average: overallAverage(stats) };
+        });
       }),
     )
-  ).filter((course) => course !== null);
+  );
 
-  // One bar per course: its overall average and all its ratings together.
+  // One bar per course survey: its overall average and all its ratings together.
   const perCourse: QuestionStat[] = courses.map((course) => {
     const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     for (const stat of course.stats) for (const score of [1, 2, 3, 4, 5] as const) distribution[score] += stat.distribution[score];
     return {
       questionId: course.edition.id,
-      text: course.event.name,
+      text: course.displayName,
       average: course.average,
       count: course.stats.reduce((n, stat) => n + stat.count, 0),
       distribution,
@@ -116,7 +119,7 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
                   {courses.map((course) => (
                     <tr key={course.edition.id}>
                       <td className="px-6 py-3.5">
-                        <span className="font-bold text-ink">{course.event.name}</span>{" "}
+                        <span className="font-bold text-ink">{course.displayName}</span>{" "}
                         <span className="text-muted">{course.edition.year}</span>
                         <span className="ml-2 inline-flex gap-1.5 align-middle">
                           {course.edition.anonymous && <Badge>Anonim</Badge>}
@@ -155,7 +158,7 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
                       <th className="min-w-64 px-6 py-3">Soru</th>
                       {courses.map((course) => (
                         <th key={course.edition.id} className="whitespace-nowrap px-4 py-3 text-center">
-                          {course.event.name}
+                          {course.displayName}
                         </th>
                       ))}
                     </tr>

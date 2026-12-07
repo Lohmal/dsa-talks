@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/admin";
-import { adminEdition } from "@/lib/editions";
+import { adminEdition, editionFileSlug, editionLabel } from "@/lib/editions";
 import { ArrowRight, CircleDot, Mail, MessageSquareText, Star } from "lucide-react";
 import { db } from "@/lib/db";
 import { getQuestions, getSurveyState } from "@/lib/survey";
@@ -45,12 +45,12 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
   return (
     <>
       <PageHeader
-        title={`Genel Bakış · ${edition.event.name} ${edition.year}`}
+        title={`Genel Bakış · ${editionLabel(edition)}`}
         description="Anket yanıtları, memnuniyet ortalamaları ve sertifika gönderimleri."
         actions={
           <>
             <ScopeSelect value={scope} options={options} />
-            <DownloadButton href={exportHref} fileName={`${edition.event.name}-${edition.year}-anket.xlsx`} tone="navy" icon="excel">
+            <DownloadButton href={exportHref} fileName={`${editionFileSlug(edition)}-anket.xlsx`} tone="navy" icon="excel">
               Excel
             </DownloadButton>
           </>
@@ -102,7 +102,11 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
           <Card
             key={choice.questionId}
             title={choice.text}
-            description={`${choice.respondents} kişi yanıtladı · birden fazla seçim yapılabildiği için oranlar toplamı %100’ü geçebilir`}
+            description={
+              choice.singleChoice
+                ? `${choice.respondents} kişi yanıtladı`
+                : `${choice.respondents} kişi yanıtladı · birden fazla seçim yapılabildiği için oranlar toplamı %100’ü geçebilir`
+            }
           >
             <ChoiceChart stat={choice} />
             {choice.others.length > 0 && (

@@ -254,6 +254,8 @@ function EditionPicker({ editions, current }: { editions: EditionChoice[]; curre
         options={editions.map(({ id, label, group }) => ({ value: id, label, group }))}
         loading={pending}
         disabled={pending}
+        searchable
+        searchPlaceholder="Etkinlik veya anket ara…"
         onChange={(id) =>
           startTransition(async () => {
             await selectEdition(id);

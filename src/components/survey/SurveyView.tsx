@@ -1,13 +1,24 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { AlertCircle, CalendarClock, Check, CheckCircle2, Download, Loader2, Lock, Mail, Send } from "lucide-react";
 import PublicShell from "@/components/PublicShell";
 import { useLanguage, type Messages } from "@/i18n/LanguageProvider";
 import { submitSurvey } from "@/app/(event)/anket/actions";
+import { isQuestionVisible, type LiveAnswer } from "@/lib/conditions";
 import type { SubmitResult, SurveyProps, SurveyQuestion } from "./types";
 
 const RATINGS = [5, 4, 3, 2, 1] as const;
+
+type AnswerHandlers = {
+  answers: Map<string, LiveAnswer>;
+  invalid: Set<string>;
+  childrenOf: Map<string, SurveyQuestion[]>;
+  isVisible: (id: string) => boolean;
+  onRate: (id: string, rating: number) => void;
+  onToggleChoice: (id: string, optionTr: string, single: boolean) => void;
+  onOtherChange: (id: string, other: string) => void;
+};
 
 // The public "Etkinlik Memnuniyet Anketi": closed / waiting notices, the form, and the
 // certificate once the answers are saved.
@@ -77,14 +88,64 @@ function SurveyForm({
   const { m, locale } = useLanguage();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<Extract<SubmitResult, { status: "error" }> | null>(null);
+  const [answers, setAnswers] = useState<Map<string, LiveAnswer>>(() => new Map());
   const errorRef = useRef<HTMLDivElement>(null);
   const invalid = new Set(error?.fields ?? []);
-  const ratingQuestions = questions.filter((q) => q.type === "RATING");
+
+  const { questionsById, childrenOf, topLevel } = useMemo(() => {
+    const byId = new Map(questions.map((q) => [q.id, q]));
+    const kids = new Map<string, SurveyQuestion[]>();
+    const top: SurveyQuestion[] = [];
+    for (const q of questions) {
+      if (q.showIf && byId.has(q.showIf.questionId)) {
+        const list = kids.get(q.showIf.questionId) ?? [];
+        list.push(q);
+        kids.set(q.showIf.questionId, list);
+      } else {
+        top.push(q);
+      }
+    }
+    return { questionsById: byId, childrenOf: kids, topLevel: top };
+  }, [questions]);
+
+  const ratingQuestions = topLevel.filter((q) => q.type === "RATING");
+  const otherQuestions = topLevel.filter((q) => q.type !== "RATING");
   const domainList = domains.map((domain) => `@${domain}`).join(", ");
   const emailHint = [anonymous ? m.survey.anonymous.emailHint : m.survey.emailHint, domains.length > 0 && m.survey.domainHint.replace("{domains}", domainList)]
     .filter(Boolean)
     .join(" ");
-  const otherQuestions = questions.filter((q) => q.type !== "RATING");
+
+  const handlers: AnswerHandlers = {
+    answers,
+    invalid,
+    childrenOf,
+    isVisible: (id) => isQuestionVisible(id, questionsById, answers),
+    onRate: (id, rating) =>
+      setAnswers((prev) => {
+        const next = new Map(prev);
+        next.set(id, { ...next.get(id), rating });
+        return next;
+      }),
+    onToggleChoice: (id, optionTr, single) =>
+      setAnswers((prev) => {
+        const next = new Map(prev);
+        const current = next.get(id) ?? {};
+        const picked = current.choices ?? [];
+        const choices = single
+          ? [optionTr]
+          : picked.includes(optionTr)
+            ? picked.filter((c) => c !== optionTr)
+            : [...picked, optionTr];
+        next.set(id, { ...current, choices });
+        return next;
+      }),
+    onOtherChange: (id, other) =>
+      setAnswers((prev) => {
+        const next = new Map(prev);
+        next.set(id, { ...next.get(id), other });
+        return next;
+      }),
+  };
 
   // Rows switched off in Anket Ayarları, or left empty, are not shown.
   const rows: { label: string; value: React.ReactNode }[] = [
@@ -166,21 +227,21 @@ function SurveyForm({
         {anonymous && <p className="mt-2 text-sm text-muted">{m.survey.anonymous.note}</p>}
         <div className={`mt-6 grid gap-5 ${anonymous ? "" : "sm:grid-cols-2"}`}>
           {!anonymous && (
-          <Field
-            label={m.survey.name}
-            hint={invalid.has("name") ? m.survey.errors.name : m.survey.nameHint}
-            invalid={invalid.has("name")}
-          >
-            <input
-              name="name"
-              required
-              minLength={3}
-              maxLength={120}
-              autoComplete="name"
-              placeholder={m.survey.namePlaceholder}
-              className={inputClass(invalid.has("name"))}
-            />
-          </Field>
+            <Field
+              label={m.survey.name}
+              hint={invalid.has("name") ? m.survey.errors.name : m.survey.nameHint}
+              invalid={invalid.has("name")}
+            >
+              <input
+                name="name"
+                required
+                minLength={3}
+                maxLength={120}
+                autoComplete="name"
+                placeholder={m.survey.namePlaceholder}
+                className={inputClass(invalid.has("name"))}
+              />
+            </Field>
           )}
           <Field
             label={m.survey.email}
@@ -224,7 +285,7 @@ function SurveyForm({
 
           <ol className="mt-8 divide-y divide-line border-y border-line">
             {ratingQuestions.map((question, index) => (
-              <RatingRow key={question.id} index={index + 1} question={question} invalid={invalid.has(question.id)} />
+              <RatingRow key={question.id} index={index + 1} question={question} handlers={handlers} />
             ))}
           </ol>
         </Card>
@@ -232,23 +293,23 @@ function SurveyForm({
 
       {otherQuestions.map((question) =>
         question.type === "CHOICE" ? (
-          <ChoiceCard key={question.id} question={question} invalid={invalid.has(question.id)} />
+          <ChoiceCard key={question.id} question={question} handlers={handlers} />
         ) : (
-        <Card key={question.id}>
-          <label htmlFor={`q_${question.id}`} className="block">
-            <SectionTitle>{locale === "en" ? question.textEn : question.textTr}</SectionTitle>
-            {!question.required && <span className="mt-1 block text-sm text-muted">{m.survey.optional}</span>}
-          </label>
-          <textarea
-            id={`q_${question.id}`}
-            name={`q_${question.id}`}
-            rows={5}
-            maxLength={3000}
-            required={question.required}
-            placeholder={m.survey.commentPlaceholder}
-            className={`${inputClass(invalid.has(question.id))} mt-5 resize-y`}
-          />
-        </Card>
+          <Card key={question.id}>
+            <label htmlFor={`q_${question.id}`} className="block">
+              <SectionTitle>{locale === "en" ? question.textEn : question.textTr}</SectionTitle>
+              {!question.required && <span className="mt-1 block text-sm text-muted">{m.survey.optional}</span>}
+            </label>
+            <textarea
+              id={`q_${question.id}`}
+              name={`q_${question.id}`}
+              rows={5}
+              maxLength={3000}
+              required={question.required}
+              placeholder={m.survey.commentPlaceholder}
+              className={`${inputClass(invalid.has(question.id))} mt-5 resize-y`}
+            />
+          </Card>
         ),
       )}
 
@@ -268,9 +329,58 @@ function SurveyForm({
   );
 }
 
-function RatingRow({ index, question, invalid }: { index: number; question: SurveyQuestion; invalid: boolean }) {
-  const { m, locale } = useLanguage();
+function RatingButtons({
+  question,
+  invalid,
+  value,
+  onChange,
+  className = "",
+}: {
+  question: SurveyQuestion;
+  invalid: boolean;
+  value: number | null | undefined;
+  onChange: (rating: number) => void;
+  className?: string;
+}) {
+  const { m } = useLanguage();
+  return (
+    <div
+      role="radiogroup"
+      aria-labelledby={`label_${question.id}`}
+      aria-required={question.required}
+      aria-invalid={invalid}
+      className={className}
+    >
+      {RATINGS.map((score) => (
+        <label key={score} className="group relative cursor-pointer" title={m.survey.scale[String(score) as "5"]}>
+          <input
+            type="radio"
+            name={`q_${question.id}`}
+            value={score}
+            required={question.required}
+            checked={value === score}
+            onChange={() => onChange(score)}
+            className="peer sr-only"
+            aria-label={`${score} – ${m.survey.scale[String(score) as "5"]}`}
+          />
+          <span
+            className={`grid h-11 place-items-center rounded-xl text-base font-extrabold tabular-nums ring-1 transition md:w-11 ${
+              invalid ? "ring-brand/50" : "ring-line"
+            } bg-white text-ink group-hover:ring-ink/40 peer-checked:bg-ink peer-checked:text-white peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}
+          >
+            {score}
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function RatingRow({ index, question, handlers }: { index: number; question: SurveyQuestion; handlers: AnswerHandlers }) {
+  const { locale } = useLanguage();
   const text = locale === "en" ? question.textEn : question.textTr;
+  const invalid = handlers.invalid.has(question.id);
+  const answer = handlers.answers.get(question.id);
 
   return (
     <li className={`py-5 transition-colors ${invalid ? "-mx-3 rounded-xl bg-brand/5 px-3" : ""}`}>
@@ -279,35 +389,170 @@ function RatingRow({ index, question, invalid }: { index: number; question: Surv
           <span className={`w-6 shrink-0 font-black tabular-nums ${invalid ? "text-brand" : "text-brand/80"}`}>{index}</span>
           {text}
         </p>
-        <div
-          role="radiogroup"
-          aria-labelledby={`label_${question.id}`}
-          aria-required={question.required}
-          aria-invalid={invalid}
+        <RatingButtons
+          question={question}
+          invalid={invalid}
+          value={answer?.rating}
+          onChange={(score) => handlers.onRate(question.id, score)}
           className="grid grid-cols-5 gap-2 pl-9 md:flex md:pl-0"
-        >
-          {RATINGS.map((value) => (
-            <label key={value} className="group relative cursor-pointer" title={m.survey.scale[String(value) as "5"]}>
+        />
+      </div>
+      <FollowUps parentId={question.id} handlers={handlers} className="mt-4 sm:ml-9" />
+    </li>
+  );
+}
+
+function ChoiceInputs({ question, handlers }: { question: SurveyQuestion; handlers: AnswerHandlers }) {
+  const { m, locale } = useLanguage();
+  const name = `q_${question.id}`;
+  const answer = handlers.answers.get(question.id);
+  const picked = answer?.choices ?? [];
+
+  return (
+    <>
+      <div
+        role={question.singleChoice ? "radiogroup" : "group"}
+        aria-label={locale === "en" ? question.textEn : question.textTr}
+        className="mt-4 grid gap-2 sm:grid-cols-2"
+      >
+        {question.options.map((option, index) => {
+          const checked = picked.includes(option.tr);
+          return (
+            <label key={option.tr} className="group relative cursor-pointer">
               <input
-                type="radio"
-                name={`q_${question.id}`}
-                value={value}
-                required={question.required}
+                type={question.singleChoice ? "radio" : "checkbox"}
+                name={name}
+                value={index}
+                checked={checked}
+                onChange={() => handlers.onToggleChoice(question.id, option.tr, question.singleChoice)}
                 className="peer sr-only"
-                aria-label={`${value} – ${m.survey.scale[String(value) as "5"]}`}
               />
-              <span
-                className={`grid h-11 place-items-center rounded-xl text-base font-extrabold tabular-nums ring-1 transition md:w-11 ${
-                  invalid ? "ring-brand/50" : "ring-line"
-                } bg-white text-ink group-hover:ring-ink/40 peer-checked:bg-ink peer-checked:text-white peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}
-              >
-                {value}
+              <span className="flex h-full items-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-ink ring-1 ring-line transition group-hover:ring-ink/40 peer-checked:bg-ink peer-checked:text-white peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">
+                <span
+                  className={`grid size-5 shrink-0 place-items-center ring-1 ring-current/40 ${
+                    question.singleChoice ? "rounded-full" : "rounded-md"
+                  }`}
+                >
+                  {question.singleChoice ? (
+                    <span className={`size-2 rounded-full bg-current transition-opacity ${checked ? "opacity-100" : "opacity-0"}`} />
+                  ) : (
+                    <Check className={`size-3.5 transition-opacity ${checked ? "opacity-100" : "opacity-0"}`} />
+                  )}
+                </span>
+                {option[locale]}
               </span>
             </label>
-          ))}
-        </div>
+          );
+        })}
       </div>
-    </li>
+      {question.allowOther && (
+        <label className="mt-4 block">
+          <span className="text-sm font-bold text-ink">{m.survey.otherLabel}</span>
+          <input
+            name={`${name}_other`}
+            maxLength={300}
+            value={answer?.other ?? ""}
+            onChange={(e) => handlers.onOtherChange(question.id, e.target.value)}
+            placeholder={m.survey.otherPlaceholder}
+            className={`${inputClass(false)} mt-2`}
+          />
+        </label>
+      )}
+    </>
+  );
+}
+
+function ChoiceCard({ question, handlers }: { question: SurveyQuestion; handlers: AnswerHandlers }) {
+  const { m, locale } = useLanguage();
+  const invalid = handlers.invalid.has(question.id);
+  const hint = question.singleChoice ? m.survey.singleHint : m.survey.multiHint;
+
+  return (
+    <Card className={invalid ? "ring-2 ring-brand/40" : ""}>
+      <SectionTitle>{locale === "en" ? question.textEn : question.textTr}</SectionTitle>
+      <p className="mt-1 text-sm text-muted">
+        {hint}
+        {!question.required && ` · ${m.survey.optional}`}
+      </p>
+      <ChoiceInputs question={question} handlers={handlers} />
+      <FollowUps parentId={question.id} handlers={handlers} className="mt-5" />
+    </Card>
+  );
+}
+
+// Conditional follow-up questions revealed directly beneath their parent question.
+// Supports arbitrary nesting (a follow-up can itself trigger further follow-ups).
+function FollowUps({
+  parentId,
+  handlers,
+  className = "",
+}: {
+  parentId: string;
+  handlers: AnswerHandlers;
+  className?: string;
+}) {
+  const { m, locale } = useLanguage();
+  const visibleKids = (handlers.childrenOf.get(parentId) ?? []).filter((q) => handlers.isVisible(q.id));
+  if (!visibleKids.length) return null;
+
+  return (
+    <div className={`space-y-4 border-l-2 border-brand/35 pl-4 sm:pl-5 ${className}`}>
+      {visibleKids.map((child) => {
+        const invalid = handlers.invalid.has(child.id);
+        const text = locale === "en" ? child.textEn : child.textTr;
+        const answer = handlers.answers.get(child.id);
+
+        return (
+          <div
+            key={child.id}
+            className={`rounded-2xl bg-surface p-4 ring-1 sm:p-5 ${invalid ? "ring-2 ring-brand/50" : "ring-line"}`}
+          >
+            {child.type === "TEXT" ? (
+              <>
+                <label htmlFor={`q_${child.id}`} className="block">
+                  <span className="block text-base font-bold text-ink">{text}</span>
+                  {!child.required && <span className="mt-0.5 block text-xs text-muted">{m.survey.optional}</span>}
+                </label>
+                <textarea
+                  id={`q_${child.id}`}
+                  name={`q_${child.id}`}
+                  rows={3}
+                  maxLength={3000}
+                  required={child.required}
+                  placeholder={m.survey.commentPlaceholder}
+                  className={`${inputClass(invalid)} mt-3 resize-y`}
+                />
+              </>
+            ) : child.type === "CHOICE" ? (
+              <>
+                <p className="text-base font-bold text-ink">{text}</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {child.singleChoice ? m.survey.singleHint : m.survey.multiHint}
+                  {!child.required && ` · ${m.survey.optional}`}
+                </p>
+                <ChoiceInputs question={child} handlers={handlers} />
+              </>
+            ) : (
+              <>
+                <p id={`label_${child.id}`} className="text-base font-bold text-ink">
+                  {text}
+                </p>
+                {!child.required && <p className="mt-0.5 text-xs text-muted">{m.survey.optional}</p>}
+                <p className="mt-1 text-xs text-muted">{m.survey.scaleHint}</p>
+                <RatingButtons
+                  question={child}
+                  invalid={invalid}
+                  value={answer?.rating}
+                  onChange={(score) => handlers.onRate(child.id, score)}
+                  className="mt-3 grid grid-cols-5 gap-2 md:flex"
+                />
+              </>
+            )}
+            <FollowUps parentId={child.id} handlers={handlers} className="mt-4" />
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -359,45 +604,6 @@ function Success({ result }: { result: Extract<SubmitResult, { status: "success"
       <p className="mt-4 text-sm text-muted">
         {m.survey.certificateNo} <span className="font-bold text-ink">{result.certificateNo}</span>
       </p>
-    </Card>
-  );
-}
-
-function ChoiceCard({ question, invalid }: { question: SurveyQuestion; invalid: boolean }) {
-  const { m, locale } = useLanguage();
-  const name = `q_${question.id}`;
-
-  return (
-    <Card className={invalid ? "ring-2 ring-brand/40" : ""}>
-      <SectionTitle>{locale === "en" ? question.textEn : question.textTr}</SectionTitle>
-      <p className="mt-1 text-sm text-muted">
-        {m.survey.multiHint}
-        {!question.required && ` · ${m.survey.optional}`}
-      </p>
-      <div role="group" aria-label={locale === "en" ? question.textEn : question.textTr} className="mt-5 grid gap-2 sm:grid-cols-2">
-        {question.options.map((option, index) => (
-          <label key={option.tr} className="group relative cursor-pointer">
-            <input type="checkbox" name={name} value={index} className="peer sr-only" />
-            <span className="flex h-full items-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-ink ring-1 ring-line transition group-hover:ring-ink/40 peer-checked:bg-ink peer-checked:text-white peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">
-              <span className="grid size-5 shrink-0 place-items-center rounded-md ring-1 ring-current/40">
-                <Check className="size-3.5 opacity-0 transition-opacity group-has-checked:opacity-100" />
-              </span>
-              {option[locale]}
-            </span>
-          </label>
-        ))}
-      </div>
-      {question.allowOther && (
-        <label className="mt-4 block">
-          <span className="text-sm font-bold text-ink">{m.survey.otherLabel}</span>
-          <input
-            name={`${name}_other`}
-            maxLength={300}
-            placeholder={m.survey.otherPlaceholder}
-            className={`${inputClass(false)} mt-2`}
-          />
-        </label>
-      )}
     </Card>
   );
 }

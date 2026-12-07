@@ -23,21 +23,30 @@ export const getEdition = cache(async (id: string): Promise<EditionWithEvent | n
   return edition && event ? { ...edition, event } : null;
 });
 
-// A year of the event with this address; without a year, the year shown at its address.
-export const findEdition = cache(async (slug: string, year?: number): Promise<EditionWithEvent | null> => {
-  await ensureDefaults();
-  const event = await db.event.findUnique({ where: { slug } });
-  if (!event) return null;
-  const edition = await db.edition.findUnique({ where: { eventId_year: { eventId: event.id, year: year ?? event.currentYear } } });
-  return edition ? { ...edition, event } : null;
-});
+// A year (and optional named survey) of the event with this address; without a year, the year
+// shown at its address. Without a surveySlug, returns the primary edition of that year.
+export const findEdition = cache(
+  async (slug: string, year?: number, surveySlug?: string | null): Promise<EditionWithEvent | null> => {
+    await ensureDefaults();
+    const event = await db.event.findUnique({ where: { slug } });
+    if (!event) return null;
+    const targetYear = year ?? event.currentYear;
+    const edition = surveySlug
+      ? await db.edition.findFirst({ where: { eventId: event.id, year: targetYear, surveySlug } })
+      : (await db.edition.findFirst({
+          where: { eventId: event.id, year: targetYear, OR: [{ surveySlug: null }, { surveySlug: { isSet: false } }] },
+        })) ??
+        (await db.edition.findFirst({ where: { eventId: event.id, year: targetYear }, orderBy: { createdAt: "asc" } }));
+    return edition ? { ...edition, event } : null;
+  },
+);
 
-// Every event with its years (newest first), events in their own order.
+// Every event with its years (newest first, surveys of the same year in creation order).
 export const listEvents = cache(async () => {
   await ensureDefaults();
   const [events, editions] = await Promise.all([
     db.event.findMany({ orderBy: [{ order: "asc" }, { createdAt: "asc" }] }),
-    db.edition.findMany({ orderBy: { year: "desc" } }),
+    db.edition.findMany({ orderBy: [{ year: "desc" }, { createdAt: "asc" }] }),
   ]);
   return events.map((event) => ({ ...event, editions: editions.filter((edition) => edition.eventId === event.id) }));
 });
@@ -64,12 +73,13 @@ export function eventContent(edition: Edition): EventContent {
 }
 
 // Where a year's survey is filled in: /anket for the conference, /etkinlikler/<event>/anket for an
-// event (with the year for its earlier years). Earlier conference years have no survey address
-// (null); their responses stay in the admin panel.
+// event (with the year for its earlier years), plus /<surveySlug> for additional surveys in the
+// same year. Earlier conference years have no survey address (null).
 export function surveyPath(edition: EditionWithEvent): string | null {
   const current = edition.year === edition.event.currentYear;
   if (edition.event.template === "CONFERENCE") return current ? "/anket" : null;
-  return current ? `/etkinlikler/${edition.event.slug}/anket` : `/etkinlikler/${edition.event.slug}/${edition.year}/anket`;
+  const base = current ? `/etkinlikler/${edition.event.slug}/anket` : `/etkinlikler/${edition.event.slug}/${edition.year}/anket`;
+  return edition.surveySlug ? `${base}/${edition.surveySlug}` : base;
 }
 
 // The browser tab title of an event survey, from its own (upper-case) title in both languages.
@@ -81,7 +91,8 @@ export function surveyTitle(edition: EditionWithEvent) {
       .split(" ")
       .map((word) => word.charAt(0).toLocaleUpperCase(locale) + word.slice(1))
       .join(" ");
-  return `${words(survey.tr, "tr")} – ${words(survey.en, "en")} | ${edition.event.name}`;
+  const owner = edition.label ? `${edition.event.name} · ${edition.label}` : edition.event.name;
+  return `${words(survey.tr, "tr")} – ${words(survey.en, "en")} | ${owner}`;
 }
 
 // A short fingerprint of a year's saved content. The content editor sends back the one it was
@@ -113,4 +124,11 @@ export function editionPath(edition: EditionWithEvent) {
   return current ? `/etkinlikler/${edition.event.slug}` : `/etkinlikler/${edition.event.slug}/${edition.year}`;
 }
 
-export const editionLabel = (edition: EditionWithEvent) => `${edition.event.name} ${edition.year}`;
+export const editionLabel = (edition: EditionWithEvent) =>
+  edition.label ? `${edition.event.name} ${edition.year} · ${edition.label}` : `${edition.event.name} ${edition.year}`;
+
+export const editionFileSlug = (edition: EditionWithEvent) =>
+  [edition.event.name, edition.year, edition.surveySlug || edition.label]
+    .filter(Boolean)
+    .join("-")
+    .replace(/[^\w.-]+/g, "-");

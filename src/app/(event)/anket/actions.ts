@@ -10,6 +10,7 @@ import { queueCertificateMail } from "@/lib/mailQueue";
 import { certificatesOn, emailDomains } from "@/lib/editions";
 import { createHmac } from "node:crypto";
 import { sessionTalks } from "@/lib/talks";
+import { isQuestionVisible, normalizeCondition, type ConditionalQuestion, type LiveAnswer } from "@/lib/conditions";
 import type { SubmitResult } from "@/components/survey/types";
 
 const details = z.object({
@@ -63,30 +64,63 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
     }
 
     const questions = await getQuestions(settings.id);
-    const answers = questions.map((question) => {
+
+    // First read all submitted values so conditional visibility can be evaluated consistently
+    // against parent answers (including chained conditions).
+    const parsedAnswers = questions.map((question) => {
       const raw = formData.get(`q_${question.id}`);
       const base = { questionId: question.id, type: question.type, textTr: question.textTr, textEn: question.textEn };
       if (question.type === "RATING") {
         const rating = Number(raw);
         const valid = Number.isInteger(rating) && rating >= 1 && rating <= 5;
-        if (!valid && question.required) fields.push(question.id);
-        return { ...base, rating: valid ? rating : null, text: null, choices: [] };
+        return {
+          question,
+          valid,
+          live: { rating: valid ? rating : null } as LiveAnswer,
+          answer: { ...base, rating: valid ? rating : null, text: null, choices: [] },
+        };
       }
       if (question.type === "CHOICE") {
         // Ticked options arrive as their index; the answer keeps the option texts themselves.
-        const choices = [...new Set(formData.getAll(`q_${question.id}`).map(Number))]
-          .filter((i) => Number.isInteger(i) && question.options[i])
-          .map((i) => ({ tr: question.options[i].tr, en: question.options[i].en }));
+        const indices = [...new Set(formData.getAll(`q_${question.id}`).map(Number))].filter(
+          (i) => Number.isInteger(i) && question.options[i],
+        );
+        const picked = question.singleChoice ? indices.slice(0, 1) : indices;
+        const choices = picked.map((i) => ({ tr: question.options[i].tr, en: question.options[i].en }));
         const other = question.allowOther
           ? String(formData.get(`q_${question.id}_other`) ?? "").trim().slice(0, 300)
           : "";
-        if (!choices.length && !other && question.required) fields.push(question.id);
-        return { ...base, rating: null, text: other || null, choices };
+        return {
+          question,
+          valid: choices.length > 0 || other.length > 0,
+          live: { choices: choices.map((c) => c.tr), other } as LiveAnswer,
+          answer: { ...base, rating: null, text: other || null, choices },
+        };
       }
       const text = String(raw ?? "").trim().slice(0, 3000);
-      if (!text && question.required) fields.push(question.id);
-      return { ...base, rating: null, text: text || null, choices: [] };
+      return {
+        question,
+        valid: text.length > 0,
+        live: {} as LiveAnswer,
+        answer: { ...base, rating: null, text: text || null, choices: [] },
+      };
     });
+
+    const questionsById = new Map<string, ConditionalQuestion>(
+      questions.map((q) => [
+        q.id,
+        { id: q.id, type: q.type, options: q.options, allowOther: q.allowOther, showIf: normalizeCondition(q.showIf) },
+      ]),
+    );
+    const liveAnswers = new Map<string, LiveAnswer>(parsedAnswers.map((entry) => [entry.question.id, entry.live]));
+
+    // Only visible questions are validated and stored; hidden follow-ups are skipped cleanly.
+    const answers = [];
+    for (const entry of parsedAnswers) {
+      if (!isQuestionVisible(entry.question.id, questionsById, liveAnswers)) continue;
+      if (!entry.valid && entry.question.required) fields.push(entry.question.id);
+      answers.push(entry.answer);
+    }
 
     // The KVKK information notice must have been acknowledged.
     if (formData.get("kvkk") !== "on") fields.push("kvkk");

@@ -167,7 +167,7 @@ async function run() {
       .create({ data: { eventId: event.id, year: FIRST_YEAR, ...survey, ...(isDsatalks ? await legacySettings() : {}) } })
       .catch(async (error) => {
         if (!isDuplicate(error)) throw error;
-        return db.edition.findUniqueOrThrow({ where: { eventId_year: { eventId: event.id, year: FIRST_YEAR } } });
+        return db.edition.findFirstOrThrow({ where: { eventId: event.id, year: FIRST_YEAR } });
       });
     if (isDsatalks) await adoptOrphans(edition.id);
     if ((await db.question.count({ where: { editionId: edition.id } })) === 0) await seedQuestions(edition.id);

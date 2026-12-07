@@ -39,6 +39,14 @@ type ChoiceOption {
   en String
 }
 
+// Show a question only when an earlier question received one of these answers.
+type QuestionCondition {
+  questionId String   @db.ObjectId
+  ratings    Int[] // RATING: scores (1–5) that reveal this question
+  choices    String[] // CHOICE: TR texts of the options that reveal this question
+  other      Boolean? // CHOICE: reveal when the free-text "other" field is filled in
+}
+
 // One-time link for setting a new admin password ("Şifremi unuttum"). Only a hash of the
 // token is stored; links expire after an hour.
 model PasswordToken {
@@ -101,6 +109,11 @@ model Edition {
   id              String     @id @default(auto()) @map("_id") @db.ObjectId
   eventId         String     @db.ObjectId
   year            Int
+  // Optional label and URL slug when a survey-only event (e.g. a course) has multiple surveys in
+  // the same year: e.g. label "Dönem Sonu", surveySlug "donem-sonu" → /etkinlikler/<slug>/anket/donem-sonu.
+  // Unset on the primary edition of a year (uses /etkinlikler/<slug>/anket).
+  label           String?
+  surveySlug      String?
   content         Json? // texts, details, speakers, committees saved in the panel (over the code defaults)
   // Survey
   isOpen          Boolean    @default(false)
@@ -129,7 +142,8 @@ model Edition {
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 
-  @@unique([eventId, year])
+  @@unique([eventId, year, surveySlug])
+  @@index([eventId, year])
 }
 
 // A time window for SESSION mode with one or more talks. Times are stored in UTC and entered
@@ -150,17 +164,19 @@ model SurveySession {
 }
 
 model Question {
-  id         String         @id @default(auto()) @map("_id") @db.ObjectId
-  editionId  String         @db.ObjectId
-  order      Int
-  type       QuestionType
-  textTr     String
-  textEn     String
-  required   Boolean        @default(true)
-  options    ChoiceOption[] // CHOICE only
-  allowOther Boolean        @default(false) // CHOICE only: adds a free-text "other" field
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
+  id           String             @id @default(auto()) @map("_id") @db.ObjectId
+  editionId    String             @db.ObjectId
+  order        Int
+  type         QuestionType
+  textTr       String
+  textEn       String
+  required     Boolean            @default(true)
+  options      ChoiceOption[] // CHOICE only
+  allowOther   Boolean            @default(false) // CHOICE only: adds a free-text "other" field
+  singleChoice Boolean? // CHOICE only: true = pick one (radio), unset/false = pick any (checkboxes)
+  showIf       QuestionCondition? // shown only when the referenced question matches
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
 
   @@index([editionId, order])
 }

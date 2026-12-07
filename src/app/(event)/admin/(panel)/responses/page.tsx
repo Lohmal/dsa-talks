@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/admin";
-import { adminEdition } from "@/lib/editions";
+import { adminEdition, editionFileSlug, editionLabel } from "@/lib/editions";
 import type { Prisma } from "@prisma/client";
 import { ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
 import { db } from "@/lib/db";
@@ -79,13 +79,13 @@ export default async function ResponsesPage({ searchParams }: PageProps<"/admin/
   return (
     <>
       <PageHeader
-        title={`Yanıtlar · ${edition.event.name} ${edition.year}`}
+        title={`Yanıtlar · ${editionLabel(edition)}`}
         description={`${total} yanıt. Bir yanıta tıklayarak cevapları ve sertifikayı görün.`}
         actions={
           <>
             <ScopeSelect value={scope} options={options} />
             <ScopeSelect value={mail} options={mailOptions} param="mail" label="E-posta durumu" className="min-w-0 md:w-52" />
-            <DownloadButton href={`/admin/export${query({})}`} fileName={`${edition.event.name}-${edition.year}-anket.xlsx`} tone="navy" icon="excel">
+            <DownloadButton href={`/admin/export${query({})}`} fileName={`${editionFileSlug(edition)}-anket.xlsx`} tone="navy" icon="excel">
               Excel olarak indir
             </DownloadButton>
           </>

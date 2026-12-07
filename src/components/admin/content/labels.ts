@@ -310,6 +310,7 @@ export const labels: Record<string, string> = {
   download: "“Sertifikayı indir” düğmesi",
   certificateNo: "“Sertifika no.” etiketi",
   multiHint: "Çoklu seçim açıklaması",
+  singleHint: "Tek seçim açıklaması",
   otherLabel: "“Diğer” kutusu başlığı",
   otherPlaceholder: "“Diğer” kutusu örneği",
 

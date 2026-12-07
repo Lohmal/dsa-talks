@@ -8,11 +8,12 @@ import { z } from "zod";
 import { signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
-import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, emailDomains, eventContent, getEdition } from "@/lib/editions";
+import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, editionLabel, emailDomains, eventContent, getEdition } from "@/lib/editions";
 import { seedQuestions } from "@/lib/bootstrap";
 import { eventDefaults } from "@/content/event";
 import { fromIstanbul } from "@/lib/time";
 import { queueCertificateMail, releaseHeldCertificates, requeueFailedMails } from "@/lib/mailQueue";
+import { wouldCreateCycle } from "@/lib/conditions";
 import type { ActionState } from "@/components/admin/forms";
 
 // Every action re-checks the admin session first; the forms live in src/app/(event)/admin/(panel).
@@ -209,6 +210,7 @@ const question = z.object({
   textEn: z.string().max(500),
   required: z.boolean(),
   allowOther: z.boolean(),
+  singleChoice: z.boolean(),
 });
 
 // Choice options are written one per line as "Türkçe | English" (English optional).
@@ -223,24 +225,68 @@ function readOptions(raw: string) {
     });
 }
 
-function readQuestion(formData: FormData) {
+async function readQuestion(formData: FormData, editionId: string, currentId?: string) {
   const parsed = question.safeParse({
     type: text(formData, "type"),
     textTr: text(formData, "textTr"),
     textEn: text(formData, "textEn"),
     required: formData.get("required") === "on",
     allowOther: formData.get("allowOther") === "on",
+    singleChoice: formData.get("singleChoice") === "on",
   });
   if (!parsed.success) return { error: firstError(parsed.error) };
   const choice = parsed.data.type === "CHOICE";
   const options = choice ? readOptions(text(formData, "options")) : [];
-  if (choice && options.length < 2) return { error: "Çoklu seçim sorusuna en az iki seçenek yazın." };
+  if (choice && options.length < 2) return { error: "Seçenekli soruya en az iki seçenek yazın." };
+
+  // Optional condition: show this question only when another RATING/CHOICE question got one of these answers.
+  const parentId = text(formData, "showIfQuestionId");
+  let showIf: { questionId: string; ratings: number[]; choices: string[]; other: boolean } | null = null;
+  if (parentId) {
+    if (!objectId.safeParse(parentId).success) return { error: "Bağlı olunan soru bulunamadı." };
+    const existing = await db.question.findMany({
+      where: { editionId },
+      select: { id: true, type: true, options: true, allowOther: true, showIf: true },
+    });
+    const byId = new Map(existing.map((q) => [q.id, q]));
+    const parent = byId.get(parentId);
+    if (!parent) return { error: "Bağlı olunan soru bulunamadı." };
+    if (parent.type !== "RATING" && parent.type !== "CHOICE") {
+      return { error: "Koşul yalnızca puanlı veya seçenekli bir soruya bağlanabilir." };
+    }
+    if (wouldCreateCycle(currentId, parent.id, byId)) {
+      return { error: "Sorular birbirine döngü oluşturacak şekilde bağlanamaz." };
+    }
+    if (parent.type === "RATING") {
+      const ratings = [
+        ...new Set(formData.getAll("showIfRatings").map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 5)),
+      ].sort((a, b) => b - a);
+      if (!ratings.length) return { error: "Koşul için en az bir puan seçin." };
+      showIf = { questionId: parent.id, ratings, choices: [], other: false };
+    } else {
+      const validOptions = new Set(parent.options.map((o) => o.tr));
+      const choices = [
+        ...new Set(
+          formData
+            .getAll("showIfChoices")
+            .map((v) => String(v).trim())
+            .filter((v) => validOptions.has(v)),
+        ),
+      ];
+      const other = parent.allowOther && formData.get("showIfOther") === "on";
+      if (!choices.length && !other) return { error: "Koşul için en az bir seçenek işaretleyin." };
+      showIf = { questionId: parent.id, ratings: [], choices, other };
+    }
+  }
+
   return {
     data: {
       ...parsed.data,
       textEn: parsed.data.textEn || parsed.data.textTr,
       options,
       allowOther: choice && parsed.data.allowOther,
+      singleChoice: choice && parsed.data.singleChoice,
+      showIf,
     },
   };
 }
@@ -248,7 +294,7 @@ function readQuestion(formData: FormData) {
 export async function createQuestion(_: ActionState, formData: FormData) {
   await requireAdmin();
   const edition = await adminEdition();
-  const result = readQuestion(formData);
+  const result = await readQuestion(formData, edition.id);
   if (!result.data) return fail(result.error!);
   const last = await db.question.findFirst({ where: { editionId: edition.id }, orderBy: { order: "desc" }, select: { order: true } });
   await db.question.create({ data: { ...result.data, editionId: edition.id, order: (last?.order ?? -1) + 1 } });
@@ -259,10 +305,31 @@ export async function updateQuestion(_: ActionState, formData: FormData) {
   await requireAdmin();
   const id = objectId.safeParse(text(formData, "id"));
   if (!id.success) return fail("Soru bulunamadı.");
-  const result = readQuestion(formData);
-  if (!result.data) return fail(result.error!);
   const edition = await adminEdition();
+  const result = await readQuestion(formData, edition.id, id.data);
+  if (!result.data) return fail(result.error!);
   await db.question.updateMany({ where: { id: id.data, editionId: edition.id }, data: result.data });
+
+  // Keep dependent questions consistent if this question's type or options changed.
+  const all = await db.question.findMany({ where: { editionId: edition.id }, select: { id: true, showIf: true } });
+  const validOptions = new Set(result.data.options.map((o) => o.tr));
+  for (const dep of all) {
+    if (dep.showIf?.questionId !== id.data) continue;
+    let nextShowIf: typeof dep.showIf | null = dep.showIf;
+    if (result.data.type === "TEXT") {
+      nextShowIf = null;
+    } else if (result.data.type === "RATING") {
+      nextShowIf = dep.showIf.ratings.length ? { ...dep.showIf, choices: [], other: false } : null;
+    } else {
+      const choices = dep.showIf.choices.filter((c) => validOptions.has(c));
+      const other = result.data.allowOther && dep.showIf.other === true;
+      nextShowIf = choices.length || other ? { questionId: id.data, ratings: [], choices, other } : null;
+    }
+    if (JSON.stringify(nextShowIf) !== JSON.stringify(dep.showIf)) {
+      await db.question.update({ where: { id: dep.id }, data: { showIf: nextShowIf } });
+    }
+  }
+
   return ok("Soru güncellendi.");
 }
 
@@ -273,6 +340,13 @@ export async function deleteQuestion(_: ActionState, formData: FormData) {
   // Answers already given keep the question text, so results stay readable.
   const edition = await adminEdition();
   await db.question.deleteMany({ where: { id: id.data, editionId: edition.id } });
+  // Detach any questions that depended on the deleted question so no broken conditions stay behind.
+  const remaining = await db.question.findMany({ where: { editionId: edition.id }, select: { id: true, showIf: true } });
+  for (const q of remaining) {
+    if (q.showIf?.questionId === id.data) {
+      await db.question.update({ where: { id: q.id }, data: { showIf: null } });
+    }
+  }
   return ok("Soru silindi.");
 }
 
@@ -426,7 +500,7 @@ export async function saveContent(_: ActionState, formData: FormData) {
   await db.edition.update({ where: { id: edition.id }, data: { content: clean } });
   revalidatePath("/", "layout");
   revalidatePath("/admin", "layout");
-  return { ok: true, message: `${edition.event.name} ${edition.year} içeriği kaydedildi.`, version: contentVersion(clean) };
+  return { ok: true, message: `${editionLabel(edition)} içeriği kaydedildi.`, version: contentVersion(clean) };
 }
 
 // Back to the defaults of the code (everything saved for this year is dropped).
@@ -443,6 +517,17 @@ export async function resetContent() {
 const slugSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Kısa ad küçük harf, rakam ve tire olmalı (ör. veri-gunleri).").max(40);
 const prefixSchema = z.string().regex(/^[A-Z0-9]{2,8}$/, "Sertifika öneki 2–8 büyük harf veya rakam olmalı (ör. DSAT).");
 const yearSchema = z.coerce.number().int().min(2000, "Geçerli bir yıl yazın.").max(2100, "Geçerli bir yıl yazın.");
+
+const TR_SLUG: Record<string, string> = {
+  ç: "c", Ç: "c", ğ: "g", Ğ: "g", ı: "i", İ: "i", I: "i", ö: "o", Ö: "o", ş: "s", Ş: "s", ü: "u", Ü: "u",
+};
+const slugifySurvey = (raw: string) =>
+  raw
+    .replace(/[çÇğĞıİIöÖşŞüÜ]/g, (c) => TR_SLUG[c] ?? c)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -523,18 +608,45 @@ export async function createEvent(_: ActionState, formData: FormData) {
   return ok(`${name} ${year} oluşturuldu ve panelde seçildi. Metinleri İçerik sayfasından düzenleyin.`);
 }
 
-// A new year of an event. The chosen parts are copied from an earlier year (copies only: the
-// earlier year stays as it was; if it still used the code defaults, they are saved into it
-// first, so later changes in the code cannot alter it).
+// A new year of an event, or (for survey-only events such as courses) an additional named survey
+// in the same or another year. The chosen parts are copied from an earlier edition (copies only).
 export async function createEdition(_: ActionState, formData: FormData) {
   await requireAdmin();
   const source = await getEdition(text(formData, "sourceId"));
-  if (!source) return fail("Kopyalanacak yıl bulunamadı.");
+  if (!source) return fail("Kopyalanacak kayıt bulunamadı.");
   const year = yearSchema.safeParse(text(formData, "year"));
   if (!year.success) return fail(firstError(year.error));
-  if (await db.edition.findUnique({ where: { eventId_year: { eventId: source.eventId, year: year.data } } })) {
-    return fail(`${source.event.name} ${year.data} zaten var.`);
+
+  const sameYear = await db.edition.findMany({
+    where: { eventId: source.eventId, year: year.data },
+    select: { id: true, surveySlug: true },
+  });
+
+  const isCourse = source.event.surveyOnly === true;
+  const label = isCourse ? text(formData, "label").slice(0, 60) || null : null;
+  let surveySlug: string | null = null;
+
+  if (!isCourse) {
+    if (sameYear.length > 0) return fail(`${source.event.name} ${year.data} zaten var.`);
+  } else {
+    const rawSlug = text(formData, "surveySlug").toLowerCase();
+    if (sameYear.length > 0) {
+      // Another survey already exists in this year: give this one its own URL slug.
+      const candidate = rawSlug || (label ? slugifySurvey(label) : "");
+      if (!candidate) return fail("Aynı yılda yeni anket açmak için anket adı veya kısa adres yazın.");
+      const parsedSlug = slugSchema.safeParse(candidate);
+      if (!parsedSlug.success) return fail(firstError(parsedSlug.error));
+      if (sameYear.some((e) => e.surveySlug === parsedSlug.data)) {
+        return fail(`${source.event.name} ${year.data} için “${parsedSlug.data}” adresli bir anket zaten var.`);
+      }
+      surveySlug = parsedSlug.data;
+    } else if (rawSlug) {
+      const parsedSlug = slugSchema.safeParse(rawSlug);
+      if (!parsedSlug.success) return fail(firstError(parsedSlug.error));
+      surveySlug = parsedSlug.data;
+    }
   }
+
   const copy = (key: string) => formData.get(key) === "on";
   const conference = source.event.template === "CONFERENCE";
   const resolved = (conference ? conferenceContent(source) : eventContent(source)) as Record<string, unknown>;
@@ -572,6 +684,8 @@ export async function createEdition(_: ActionState, formData: FormData) {
     data: {
       eventId: source.eventId,
       year: year.data,
+      label,
+      surveySlug,
       content: JSON.parse(JSON.stringify(content)),
       ...survey,
       // Who may answer stays the same from year to year (e.g. a course: anonymous, university addresses only).
@@ -583,25 +697,53 @@ export async function createEdition(_: ActionState, formData: FormData) {
 
   if (copy("questions")) {
     const questions = await db.question.findMany({ where: { editionId: source.id }, orderBy: { order: "asc" } });
-    await db.question.createMany({
-      data: questions.map(({ type, textTr, textEn, required, options, allowOther }, order) => ({
-        editionId: edition.id,
-        order,
-        type,
-        textTr,
-        textEn,
-        required,
-        options,
-        allowOther,
-      })),
-    });
+    // Copy questions first so we know each new ID, then remap conditional showIf references.
+    const idMap = new Map<string, string>();
+    for (const [order, q] of questions.entries()) {
+      const created = await db.question.create({
+        data: {
+          editionId: edition.id,
+          order,
+          type: q.type,
+          textTr: q.textTr,
+          textEn: q.textEn,
+          required: q.required,
+          options: q.options,
+          allowOther: q.allowOther,
+          singleChoice: q.singleChoice,
+        },
+        select: { id: true },
+      });
+      idMap.set(q.id, created.id);
+    }
+    for (const q of questions) {
+      if (!q.showIf) continue;
+      const newId = idMap.get(q.id);
+      const newParentId = idMap.get(q.showIf.questionId);
+      if (!newId || !newParentId) continue;
+      await db.question.update({
+        where: { id: newId },
+        data: { showIf: { ...q.showIf, questionId: newParentId } },
+      });
+    }
   } else {
     await seedQuestions(edition.id);
   }
   if (copy("makeCurrent")) await db.event.update({ where: { id: source.eventId }, data: { currentYear: year.data } });
   await chooseEdition(edition.id);
   revalidatePath("/", "layout");
-  return ok(`${source.event.name} ${year.data} oluşturuldu ve panelde seçildi.`);
+  return ok(`${editionLabel({ ...edition, event: source.event })} oluşturuldu ve panelde seçildi.`);
+}
+
+// Sets or clears the display name (label) of a survey-only edition (e.g. "Ara Dönem", "Dönem Sonu").
+export async function renameEdition(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const edition = await getEdition(text(formData, "id"));
+  if (!edition) return fail("Anket bulunamadı.");
+  const label = text(formData, "label").slice(0, 60) || null;
+  await db.edition.update({ where: { id: edition.id }, data: { label } });
+  revalidatePath("/", "layout");
+  return ok(label ? `Anket adı “${label}” olarak kaydedildi.` : "Anket adı temizlendi.");
 }
 
 // The year shown at the address of the event (and on the home page for CONFDSA).
@@ -662,13 +804,16 @@ export async function deleteEvent(_: ActionState, formData: FormData) {
   return ok(`${event.name} ve bütün yılları silindi.`);
 }
 
-// Only an empty year can go: no responses, not the current one.
+// Only an empty year/survey can go: no responses, and not the sole remaining edition of the current year.
 export async function deleteEdition(_: ActionState, formData: FormData) {
   await requireAdmin();
   const edition = await getEdition(text(formData, "id"));
-  if (!edition) return fail("Yıl bulunamadı.");
-  if (edition.year === edition.event.currentYear) return fail("Güncel yıl silinemez; önce başka bir yılı güncel yapın.");
-  if (await db.response.count({ where: { editionId: edition.id } })) return fail("Yanıtı olan bir yıl silinemez.");
+  if (!edition) return fail("Kayıt bulunamadı.");
+  const sameYearCount = await db.edition.count({ where: { eventId: edition.eventId, year: edition.year } });
+  if (edition.year === edition.event.currentYear && sameYearCount <= 1) {
+    return fail("Güncel yılın son kaydı silinemez; önce başka bir yılı güncel yapın.");
+  }
+  if (await db.response.count({ where: { editionId: edition.id } })) return fail("Yanıtı olan bir anket silinemez.");
   await db.$transaction([
     db.question.deleteMany({ where: { editionId: edition.id } }),
     db.surveySession.deleteMany({ where: { editionId: edition.id } }),
@@ -677,5 +822,5 @@ export async function deleteEdition(_: ActionState, formData: FormData) {
   const jar = await cookies();
   if (jar.get(ADMIN_EDITION_COOKIE)?.value === edition.id) jar.delete({ name: ADMIN_EDITION_COOKIE, path: "/admin" });
   revalidatePath("/", "layout");
-  return ok(`${edition.event.name} ${edition.year} silindi.`);
+  return ok(`${editionLabel(edition)} silindi.`);
 }

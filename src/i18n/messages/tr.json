@@ -187,6 +187,7 @@
     "certificateNo": "Sertifika no.",
     "backHome": "{event} sayfasına dön",
     "multiHint": "Birden fazla seçebilirsiniz.",
+    "singleHint": "Bir seçenek işaretleyin.",
     "otherLabel": "Diğer konular",
     "otherPlaceholder": "Görmek istediğiniz başka konular varsa yazın…",
     "noCertificate": {

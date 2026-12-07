@@ -1,6 +1,6 @@
 import { RotateCcw } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
-import { adminEdition, conferenceContent, contentVersion, editionPath, eventContent } from "@/lib/editions";
+import { adminEdition, conferenceContent, contentVersion, editionLabel, editionPath, eventContent } from "@/lib/editions";
 import { localize } from "@/lib/bilingual";
 import { conferenceDefaults } from "@/confdsa/content";
 import { eventDefaults } from "@/content/event";
@@ -33,7 +33,7 @@ export default async function ContentPage() {
   return (
     <>
       <PageHeader
-        title={`İçerik · ${edition.event.name} ${edition.year}`}
+        title={`İçerik · ${editionLabel(edition)}`}
         description={
           edition.event.surveyOnly
             ? "Bu yalnızca anket olan bir etkinlik: etkinlik sayfasının bölümleri gizlendi. Burada anket, KVKK, sertifika ve e-posta metinleri ile logolar var. Değişiklikler “Kaydet”e basınca hemen görünür."

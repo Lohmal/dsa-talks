@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/admin";
-import { adminEdition, editionPath, listEvents, surveyPath } from "@/lib/editions";
+import { adminEdition, editionLabel, editionPath, listEvents, surveyPath } from "@/lib/editions";
 import AdminNav from "@/components/admin/AdminNav";
 
 export const metadata: Metadata = {
@@ -20,7 +20,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
     .flatMap((event) =>
       event.editions.map((e) => ({
         id: e.id,
-        label: `${event.name} ${e.year}${e.year === event.currentYear ? " (güncel)" : ""}`,
+        label: `${editionLabel({ ...e, event })}${e.year === event.currentYear ? " (güncel)" : ""}`,
         group: group(event),
       })),
     );
@@ -33,7 +33,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
         hasCourses={grouped}
         current={{
           id: edition.id,
-          label: `${edition.event.name} ${edition.year}`,
+          label: editionLabel(edition),
           siteHref: edition.event.surveyOnly ? null : editionPath(edition),
           surveyHref: surveyPath(edition),
         }}

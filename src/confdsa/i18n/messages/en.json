@@ -497,6 +497,7 @@
     "certificateNo": "Certificate no.",
     "backHome": "Back to the {event} page",
     "multiHint": "You can choose more than one.",
+    "singleHint": "Choose one option.",
     "otherLabel": "Other topics",
     "otherPlaceholder": "Write any other topics you would like to see…",
     "noCertificate": {

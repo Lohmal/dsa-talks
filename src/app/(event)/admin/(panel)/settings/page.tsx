@@ -5,7 +5,7 @@ import { sessionTalks } from "@/lib/talks";
 import SessionForm from "@/components/admin/SessionForm";
 import FileField from "@/components/admin/FileField";
 import { db } from "@/lib/db";
-import { adminEdition, certificatesOn, conferenceContent, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
+import { adminEdition, certificatesOn, conferenceContent, editionLabel, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
 import { localize } from "@/lib/bilingual";
 import { displayName } from "@/confdsa/data/committees";
 import { formatRange, toIstanbulParts, windowStatus } from "@/lib/time";
@@ -68,7 +68,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader
-        title={`Anket Ayarları · ${settings.event.name} ${settings.year}`}
+        title={`Anket Ayarları · ${editionLabel(settings)}`}
         description={showTalks ? "Anketin açık olup olmadığını, ankette görünen bilgileri, kimlerin yanıt verebileceğini ve konuşmacı oturumlarını buradan yönetin." : "Anketin açık olup olmadığını, ankette görünen bilgileri ve kimlerin yanıt verebileceğini buradan yönetin."}
       />
 

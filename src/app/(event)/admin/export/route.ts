@@ -1,5 +1,5 @@
 import { adminOrNull } from "@/lib/admin";
-import { adminEdition } from "@/lib/editions";
+import { adminEdition, editionFileSlug } from "@/lib/editions";
 import { buildResponsesWorkbook } from "@/lib/export";
 
 // GET /admin/export?scope=all|event|<session id> → .xlsx with every response of the year chosen
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const scope = new URL(request.url).searchParams.get("scope") ?? "all";
   const buffer = await buildResponsesWorkbook(edition.id, scope);
   const stamp = new Date().toISOString().slice(0, 10);
-  const name = `${edition.event.name}-${edition.year}-anket-${stamp}`.replace(/[^\w.-]+/g, "-");
+  const name = `${editionFileSlug(edition)}-anket-${stamp}`;
   return new Response(buffer, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

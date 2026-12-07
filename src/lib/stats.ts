@@ -84,6 +84,7 @@ export function scopeLabel(response: Pick<Response, "scope" | "talks" | "speaker
 export type ChoiceStat = {
   questionId: string;
   text: string;
+  singleChoice: boolean;
   respondents: number; // people who answered the question at all
   options: { label: string; count: number }[]; // most picked first
   others: string[]; // free-text "other" answers
@@ -92,17 +93,17 @@ export type ChoiceStat = {
 // How often each option of a multiple-choice question was ticked.
 export function choiceStats(responses: Pick<Response, "answers">[], questions: Question[]): ChoiceStat[] {
   const stats = new Map<string, ChoiceStat & { counts: Map<string, number> }>();
-  const ensure = (questionId: string, text: string) => {
+  const ensure = (questionId: string, text: string, singleChoice = false) => {
     let stat = stats.get(questionId);
     if (!stat) {
-      stat = { questionId, text, respondents: 0, options: [], others: [], counts: new Map() };
+      stat = { questionId, text, singleChoice, respondents: 0, options: [], others: [], counts: new Map() };
       stats.set(questionId, stat);
     }
     return stat;
   };
   for (const q of questions) {
     if (q.type !== "CHOICE") continue;
-    const stat = ensure(q.id, q.textTr);
+    const stat = ensure(q.id, q.textTr, q.singleChoice === true);
     for (const option of q.options) stat.counts.set(option.tr, 0);
   }
   for (const response of responses) {

@@ -5,6 +5,7 @@ import type { SurveyProps } from "@/components/survey/types";
 import { eventDefaults } from "@/content/event";
 import { certificatesOn, conferenceContent, editionPath, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
 import { getQuestions, getSurveyState } from "@/lib/survey";
+import { normalizeCondition } from "@/lib/conditions";
 import { formatRange } from "@/lib/time";
 import { sessionTalks, speakerNames, type TalkData } from "@/lib/talks";
 
@@ -62,7 +63,7 @@ export default async function SurveyPage({ edition }: { edition: EditionWithEven
           venue: settings.showVenue !== false,
         },
       },
-      questions: questions.map(({ id, type, textTr, textEn, required, options, allowOther }) => ({
+      questions: questions.map(({ id, type, textTr, textEn, required, options, allowOther, singleChoice, showIf }) => ({
         id,
         type,
         textTr,
@@ -70,6 +71,8 @@ export default async function SurveyPage({ edition }: { edition: EditionWithEven
         required,
         options: options.map(({ tr, en }) => ({ tr, en })),
         allowOther,
+        singleChoice: singleChoice === true,
+        showIf: normalizeCondition(showIf),
       })),
       anonymous: settings.anonymous === true,
       domains: emailDomains(settings),

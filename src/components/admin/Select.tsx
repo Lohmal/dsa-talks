@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown, Loader2 } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Loader2, Search, X } from "lucide-react";
 
 // group: a heading shown above the first option of each group (options of a group come together).
 export type SelectOption = { value: string; label: string; hint?: string; group?: string };
 
+const foldTr = (text: string) => text.toLocaleLowerCase("tr");
+
 // A styled dropdown in place of the browser's native <select>: a button that opens a list.
 // Works with the keyboard (arrows, Home/End, Enter/Space, Escape) and, with `name`, inside
-// ordinary forms through a hidden input.
+// ordinary forms through a hidden input. Set `searchable` for long lists.
 export default function Select({
   options,
   value,
@@ -18,6 +20,8 @@ export default function Select({
   label,
   disabled = false,
   loading = false,
+  searchable = false,
+  searchPlaceholder = "Ara…",
   className = "",
 }: {
   options: SelectOption[];
@@ -28,28 +32,45 @@ export default function Select({
   label: string; // accessible name
   disabled?: boolean;
   loading?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
   className?: string;
 }) {
   const [own, setOwn] = useState(defaultValue ?? options[0]?.value ?? "");
   const current = value ?? own;
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const [place, setPlace] = useState<React.CSSProperties>({});
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const id = useId();
+
   const selectedIndex = Math.max(0, options.findIndex((o) => o.value === current));
   const selected = options[selectedIndex];
+
+  const visibleOptions = useMemo(() => {
+    const q = foldTr(query.trim());
+    if (!searchable || !q) return options;
+    return options.filter((o) => {
+      const hay = foldTr([o.label, o.hint, o.group].filter(Boolean).join(" "));
+      return hay.includes(q);
+    });
+  }, [options, query, searchable]);
 
   // Close when clicking anywhere else.
   useEffect(() => {
     if (!open) return;
     const onDown = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      if (!root.current?.contains(event.target as Node) && !popover.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
     };
     // The list is placed on the screen (fixed), so it closes when the page scrolls or resizes.
     const onMove = (event: Event) => {
-      if (!list.current?.contains(event.target as Node)) setOpen(false);
+      if (!popover.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", onDown);
     window.addEventListener("scroll", onMove, true);
@@ -61,16 +82,22 @@ export default function Select({
     };
   }, [open]);
 
+  // Focus search input when opening a searchable dropdown.
+  useEffect(() => {
+    if (open && searchable) searchInput.current?.focus();
+  }, [open, searchable]);
+
   // Keep the highlighted option in view.
   useEffect(() => {
     if (open) list.current?.querySelectorAll('[role="option"]')[active]?.scrollIntoView({ block: "nearest" });
   }, [open, active]);
 
   const choose = (index: number) => {
-    const option = options[index];
+    const option = visibleOptions[index];
     if (!option) return;
     setOwn(option.value);
     setOpen(false);
+    setQuery("");
     if (option.value !== current) onChange?.(option.value);
   };
 
@@ -89,31 +116,26 @@ export default function Select({
         minWidth: box.width,
         width: "max-content",
         maxWidth: (fromRight ? box.right : window.innerWidth - box.left) - 8,
-        maxHeight: Math.min(288, up ? above : below),
+        maxHeight: Math.min(searchable ? 340 : 288, up ? above : below),
         ...(up ? { bottom: window.innerHeight - box.top + 6 } : { top: box.bottom + 6 }),
       });
     }
+    setQuery("");
     setActive(selectedIndex);
     setOpen(true);
   };
 
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (disabled) return;
-    const last = options.length - 1;
-    if (!open) {
-      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) {
-        event.preventDefault();
-        openList();
-      }
-      return;
-    }
+  const handleListKey = (event: React.KeyboardEvent, inSearch = false) => {
+    const last = Math.max(0, visibleOptions.length - 1);
     const moves: Record<string, () => void> = {
       ArrowDown: () => setActive((i) => Math.min(last, i + 1)),
       ArrowUp: () => setActive((i) => Math.max(0, i - 1)),
-      Home: () => setActive(0),
-      End: () => setActive(last),
+      ...(!inSearch && {
+        Home: () => setActive(0),
+        End: () => setActive(last),
+        " ": () => choose(active),
+      }),
       Enter: () => choose(active),
-      " ": () => choose(active),
       Escape: () => setOpen(false),
       Tab: () => setOpen(false),
     };
@@ -121,6 +143,18 @@ export default function Select({
     if (!move) return;
     if (event.key !== "Tab") event.preventDefault();
     move();
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (disabled) return;
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        openList();
+      }
+      return;
+    }
+    handleListKey(event);
   };
 
   return (
@@ -133,7 +167,7 @@ export default function Select({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={`${id}-list`}
-        aria-activedescendant={open ? `${id}-${active}` : undefined}
+        aria-activedescendant={open && visibleOptions[active] ? `${id}-${active}` : undefined}
         aria-busy={loading}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openList())}
@@ -151,47 +185,85 @@ export default function Select({
       </button>
 
       {open && (
-        <ul
-          ref={list}
-          id={`${id}-list`}
-          role="listbox"
-          aria-label={label}
+        <div
+          ref={popover}
           style={place}
-          className="fixed z-50 overflow-auto rounded-xl bg-white p-1.5 shadow-xl shadow-ink/15 ring-1 ring-ink/10"
+          className="fixed z-50 flex flex-col overflow-hidden rounded-xl bg-white shadow-xl shadow-ink/15 ring-1 ring-ink/10"
         >
-          {options.map((option, index) => {
-            const isSelected = index === selectedIndex;
-            const heading = option.group && option.group !== options[index - 1]?.group;
-            return [
-              heading && (
-                <li
-                  key={`group-${option.group}`}
-                  role="presentation"
-                  className="px-3 pb-1 pt-3 text-[11px] font-extrabold uppercase tracking-wider text-muted first:pt-1.5"
-                >
-                  {option.group}
-                </li>
-              ),
-              <li
-                key={option.value}
-                id={`${id}-${index}`}
-                role="option"
-                aria-selected={isSelected}
-                onPointerEnter={() => setActive(index)}
-                onClick={() => choose(index)}
-                className={`flex cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2 text-sm ${
-                  index === active ? "bg-surface" : ""
-                } ${isSelected ? "font-bold text-ink" : "text-ink/85"}`}
-              >
-                <Check className={`mt-0.5 size-4 shrink-0 text-brand ${isSelected ? "" : "invisible"}`} />
-                <span className="min-w-0">
-                  {option.label}
-                  {option.hint && <span className="block text-xs font-normal text-muted">{option.hint}</span>}
-                </span>
-              </li>,
-            ];
-          })}
-        </ul>
+          {searchable && (
+            <div className="shrink-0 border-b border-line p-1.5">
+              <div className="relative flex items-center">
+                <Search className="pointer-events-none absolute left-2.5 size-4 text-muted" />
+                <input
+                  ref={searchInput}
+                  type="search"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setActive(0);
+                  }}
+                  onKeyDown={(e) => handleListKey(e, true)}
+                  placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
+                  className="w-full rounded-lg bg-surface py-1.5 pl-8 pr-7 text-sm text-ink placeholder:text-muted/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-ink"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    aria-label="Aramayı temizle"
+                    onClick={() => {
+                      setQuery("");
+                      setActive(0);
+                      searchInput.current?.focus();
+                    }}
+                    className="absolute right-2 grid size-5 place-items-center rounded text-muted hover:text-ink"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label} className="overflow-auto p-1.5">
+            {visibleOptions.length === 0 ? (
+              <li className="px-3 py-4 text-center text-xs font-semibold text-muted">Sonuç bulunamadı.</li>
+            ) : (
+              visibleOptions.map((option, index) => {
+                const isSelected = option.value === current;
+                const heading = option.group && option.group !== visibleOptions[index - 1]?.group;
+                return [
+                  heading && (
+                    <li
+                      key={`group-${option.group}`}
+                      role="presentation"
+                      className="px-3 pb-1 pt-3 text-[11px] font-extrabold uppercase tracking-wider text-muted first:pt-1.5"
+                    >
+                      {option.group}
+                    </li>
+                  ),
+                  <li
+                    key={option.value}
+                    id={`${id}-${index}`}
+                    role="option"
+                    aria-selected={isSelected}
+                    onPointerEnter={() => setActive(index)}
+                    onClick={() => choose(index)}
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2 text-sm ${
+                      index === active ? "bg-surface" : ""
+                    } ${isSelected ? "font-bold text-ink" : "text-ink/85"}`}
+                  >
+                    <Check className={`mt-0.5 size-4 shrink-0 text-brand ${isSelected ? "" : "invisible"}`} />
+                    <span className="min-w-0">
+                      {option.label}
+                      {option.hint && <span className="block text-xs font-normal text-muted">{option.hint}</span>}
+                    </span>
+                  </li>,
+                ];
+              })
+            )}
+          </ul>
+        </div>
       )}
     </div>
   );
