@@ -40,7 +40,9 @@ export default async function DepartmentsPage() {
                   <span className="font-extrabold text-ink">{box.name}</span>
                   <Badge tone={box.kind === "EVENTS" ? "navy" : box.kind === "SAMPLES" ? "gray" : "green"}>{kinds[box.kind]}</Badge>
                   <span className="text-sm text-muted">
-                    {inside.length} {box.kind === "EVENTS" ? "etkinlik" : "ders"} · {holders} admin
+                    {box.kind === "SAMPLES"
+                      ? `${inside.length} örnek · herkes kopyalayabilir, yalnızca süper adminler düzenler`
+                      : `${inside.length} ${box.kind === "EVENTS" ? "etkinlik" : "ders"} · ${holders} admin`}
                   </span>
                 </div>
                 {inside.length > 0 && <p className="text-sm text-muted">{inside.map((event) => event.name).join(" · ")}</p>}

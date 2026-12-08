@@ -130,7 +130,7 @@ export default function NewEventForm({
         </div>
       )}
 
-      <AccessFields key={boxId} people={members[boxId] ?? []} />
+      {box?.kind !== "SAMPLES" && <AccessFields key={boxId} people={members[boxId] ?? []} />}
 
       <label className="flex w-fit items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink ring-1 ring-line">
         <input

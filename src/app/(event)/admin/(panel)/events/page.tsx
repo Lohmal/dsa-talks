@@ -51,6 +51,8 @@ export default async function EventsPage() {
   const eventCard = (event: (typeof events)[number]) => {
     const latest = event.editions[0];
     const isCourse = event.surveyOnly === true;
+    // Samples are edited by superadmins only and copied by everyone: no "Kimler görebilir".
+    const sample = event.departmentId === samples;
     const eventResponses = event.editions.reduce((sum, edition) => sum + responsesOf(edition.id), 0);
     const sameYearCount = (year: number) => event.editions.filter((e) => e.year === year).length;
 
@@ -140,6 +142,7 @@ export default async function EventsPage() {
                     </ActionForm>
                   </details>
                 )}
+                {!sample && (
                 <details className="mt-2">
                   <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-bold text-muted hover:text-ink">
                     <Users className="size-3" /> Kimler görebilir
@@ -153,6 +156,7 @@ export default async function EventsPage() {
                     </SubmitButton>
                   </ActionForm>
                 </details>
+                )}
               </li>
             );
           })}
@@ -207,12 +211,14 @@ export default async function EventsPage() {
                   </>
                 )}
               </div>
+              {!sample && (
               <AccessFields
                 people={peopleOf(event)}
                 selected={latest.accessSelected === true}
                 ids={latest.accessUserIds}
                 note={`Liste ${editionLabel({ ...latest, event })} kaydından alındı; değiştirebilirsiniz.`}
               />
+              )}
               <fieldset className="min-w-0 grid gap-2 sm:grid-cols-2">
                 <legend className="mb-2 text-sm font-bold text-ink">
                   {isCourse ? "Kopyalanacaklar (kopya yeni ankete aittir)" : "Kopyalanacaklar (kopya yeni yıla aittir)"}
