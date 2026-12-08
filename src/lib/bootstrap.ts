@@ -124,7 +124,11 @@ export const BOXES = { events: "Etkinlikler", samples: "Örnek Anketler", legacy
 async function setUpBoxes() {
   // Admins from before roles saw everything and keep doing so. Every user created since has a
   // role (createUser, createFirstAdmin), so this only ever touches those.
-  await db.user.updateMany({ where: { role: { isSet: false } }, data: { role: "SUPERADMIN" } });
+  // Once, on the first start with roles: the admins from before become superadmins. Later a
+  // user without a role stays an admin (roleOf), never a superadmin by accident.
+  if (!(await db.user.count({ where: { role: "SUPERADMIN" } }))) {
+    await db.user.updateMany({ where: { role: { isSet: false } }, data: { role: "SUPERADMIN" } });
+  }
 
   const box = async (kind: "EVENTS" | "COURSES" | "SAMPLES", name: string) =>
     (await db.department.findFirst({ where: { kind, ...(kind === "COURSES" && { name }) } })) ??

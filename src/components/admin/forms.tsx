@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { createContext, useActionState, useContext, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { buttonClass, type buttonTones } from "./ui";
@@ -48,6 +48,11 @@ export function SubmitButton({
 
 // A form bound to a server action that reports back "saved" or an error next to its buttons.
 // (React resets the form's fields to their default values after each submission.)
+// The year the panel showed when the page was drawn. Every form sends it along, so a form left
+// open in another tab cannot write into the year chosen since (actions.ts formEdition).
+const ShownEdition = createContext<string | null>(null);
+export const ShownEditionProvider = ShownEdition.Provider;
+
 export function ActionForm({
   action,
   children,
@@ -58,6 +63,7 @@ export function ActionForm({
   className?: string;
 }) {
   const [state, formAction] = useActionState(action, null);
+  const shownEdition = useContext(ShownEdition);
   const [dismissed, setDismissed] = useState<ActionState>(null);
   const visible = state && state !== dismissed ? state : null;
 
@@ -69,6 +75,7 @@ export function ActionForm({
 
   return (
     <form action={formAction} className={className}>
+      {shownEdition && <input type="hidden" name="_edition" value={shownEdition} />}
       {children}
       {visible && (
         <p

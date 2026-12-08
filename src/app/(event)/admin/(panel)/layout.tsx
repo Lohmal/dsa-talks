@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/admin";
 import { isSuper } from "@/lib/access";
 import { adminEdition, editionLabel, editionPath, listDepartments, surveyPath, visibleEvents } from "@/lib/editions";
 import AdminNav from "@/components/admin/AdminNav";
+import { ShownEditionProvider } from "@/components/admin/forms";
 
 // An admin who sees course surveys only works in the "Anket Yönetim Paneli".
 const surveysOnly = async () => !(await visibleEvents()).some((event) => !event.surveyOnly);
@@ -48,7 +49,9 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
         }}
       />
       <main className="min-w-0 px-4 py-8 sm:px-8 lg:px-10 lg:py-10">
-        <div className="mx-auto max-w-6xl space-y-6">{children}</div>
+        <div className="mx-auto max-w-6xl space-y-6">
+          <ShownEditionProvider value={edition.id}>{children}</ShownEditionProvider>
+        </div>
       </main>
     </div>
   );

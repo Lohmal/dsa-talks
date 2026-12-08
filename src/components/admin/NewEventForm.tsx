@@ -38,8 +38,8 @@ export default function NewEventForm({
   const box = boxes.find((b) => b.id === boxId);
   const selected = copyOptions.find((o) => o.value === copyFrom);
   const copying = copyFrom !== "";
-  // A course box holds course surveys only; several surveys in one year need one too.
-  const mustBeSurveyOnly = selected?.multiSurvey === true || box?.kind === "COURSES";
+  // Course and sample boxes hold surveys only; several surveys in one year need survey-only too.
+  const mustBeSurveyOnly = selected?.multiSurvey === true || (box !== undefined && box.kind !== "EVENTS");
 
   const onCopyChange = (next: string) => {
     setCopyFrom(next);

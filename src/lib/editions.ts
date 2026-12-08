@@ -16,6 +16,8 @@ import { eventDefaults, type EventContent } from "@/content/event";
 // survey, questions, responses, certificates) belongs to one Edition.
 
 export type EditionWithEvent = Edition & { event: Event };
+// What the lists of years carry: everything but the content (listEvents).
+export type EditionListItem = Omit<Edition, "content"> & { event: Event };
 
 const isObjectId = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{24}$/.test(value);
 
@@ -49,7 +51,8 @@ export const listEvents = cache(async () => {
   await ensureDefaults();
   const [events, editions] = await Promise.all([
     db.event.findMany({ orderBy: [{ order: "asc" }, { createdAt: "asc" }] }),
-    db.edition.findMany({ orderBy: [{ year: "desc" }, { createdAt: "asc" }] }),
+    // Without the content (up to megabytes a year): lists need names and years only.
+    db.edition.findMany({ orderBy: [{ year: "desc" }, { createdAt: "asc" }], omit: { content: true } }),
   ]);
   return events.map((event) => ({ ...event, editions: editions.filter((edition) => edition.eventId === event.id) }));
 });
@@ -92,8 +95,8 @@ export const adminEdition = cache(async (): Promise<EditionWithEvent> => {
   }
   const first = (await visibleEvents()).find((event) => event.editions.length > 0);
   if (!first) redirect("/admin/baslangic");
-  const { editions, ...event } = first;
-  return { ...(editions.find((e) => e.year === event.currentYear) ?? editions[0]), event };
+  const pick = first.editions.find((e) => e.year === first.currentYear) ?? first.editions[0];
+  return (await getEdition(pick.id))!;
 });
 
 // The content of a year: what was saved in the panel over the defaults of its template.
@@ -108,7 +111,7 @@ export function eventContent(edition: Edition): EventContent {
 // Where a year's survey is filled in: /anket for the conference, /etkinlikler/<event>/anket for an
 // event (with the year for its earlier years), plus /<surveySlug> for additional surveys in the
 // same year. Earlier conference years have no survey address (null).
-export function surveyPath(edition: EditionWithEvent): string | null {
+export function surveyPath(edition: EditionListItem): string | null {
   const current = edition.year === edition.event.currentYear;
   if (edition.event.template === "CONFERENCE") return current ? "/anket" : null;
   const base = current ? `/etkinlikler/${edition.event.slug}/anket` : `/etkinlikler/${edition.event.slug}/${edition.year}/anket`;
@@ -151,13 +154,13 @@ export const emailDomains = (edition: { emailDomains: string | null }) =>
 export const certificateIssuable = (emailStatus: string) => emailStatus !== "held" && emailStatus !== "anonymous";
 
 // The public page of a year.
-export function editionPath(edition: EditionWithEvent) {
+export function editionPath(edition: EditionListItem) {
   const current = edition.year === edition.event.currentYear;
   if (edition.event.template === "CONFERENCE") return current ? "/" : `/${edition.year}`;
   return current ? `/etkinlikler/${edition.event.slug}` : `/etkinlikler/${edition.event.slug}/${edition.year}`;
 }
 
-export const editionLabel = (edition: EditionWithEvent) =>
+export const editionLabel = (edition: EditionListItem) =>
   edition.label ? `${edition.event.name} ${edition.year} · ${edition.label}` : `${edition.event.name} ${edition.year}`;
 
 export const editionFileSlug = (edition: EditionWithEvent) =>

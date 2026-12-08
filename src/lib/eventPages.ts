@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { db } from "@/lib/db";
 import { localize } from "@/lib/bilingual";
 import { editionPath, eventContent, findEdition, listEvents } from "@/lib/editions";
 import type { Messages } from "@/i18n/LanguageProvider";
@@ -23,10 +24,13 @@ export const loadEventYear = cache(async (slug: string, year?: string) => {
 // with links to its earlier years.
 export async function loadEventCards(): Promise<EventCard[]> {
   const events = (await listEvents()).filter((event) => event.template === "EVENT" && !event.surveyOnly);
+  // listEvents leaves the content out; only the current years need it here.
+  const currents = events.flatMap((event) => event.editions.filter((edition) => edition.year === event.currentYear).slice(0, 1));
+  const saved = await db.edition.findMany({ where: { id: { in: currents.map((e) => e.id) } }, select: { id: true, content: true } });
   return events.flatMap((event) => {
-    const current = event.editions.find((edition) => edition.year === event.currentYear);
+    const current = currents.find((edition) => edition.eventId === event.id);
     if (!current) return [];
-    const content = eventContent(current);
+    const content = eventContent({ ...current, content: saved.find((e) => e.id === current.id)?.content ?? null });
     const tr = localize<Messages>(content.messages, "tr");
     const en = localize<Messages>(content.messages, "en");
     return [

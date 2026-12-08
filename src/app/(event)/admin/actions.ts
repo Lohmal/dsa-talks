@@ -34,6 +34,15 @@ const firstError = (error: z.ZodError) => error.issues[0]?.message ?? "Geçersiz
 
 // ── Event year shown in the panel ─────────────────────────────────────────────────────
 
+// The chosen year, if it is still the one the form was drawn for (forms.tsx ShownEdition).
+// Null when another tab chose a different year in the meantime.
+async function formEdition(formData: FormData) {
+  const edition = await adminEdition();
+  const shown = text(formData, "_edition");
+  return !shown || shown === edition.id ? edition : null;
+}
+const YEAR_CHANGED = fail("Panelde seçili yıl başka bir sekmede değişti. Yanlış yıla yazmamak için kaydedilmedi; sayfayı yenileyin.");
+
 export async function selectEdition(id: string) {
   if (!(await visibleEdition(id))) return;
   (await cookies()).set(ADMIN_EDITION_COOKIE, id, { httpOnly: true, sameSite: "lax", path: "/admin", maxAge: 60 * 60 * 24 * 365 });
@@ -50,7 +59,8 @@ export async function openOverview(_: ActionState, formData: FormData): Promise<
 
 export async function setSurveyOpen(_: ActionState, formData: FormData) {
   await requireAdmin();
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   const isOpen = formData.get("open") === "1";
   await db.edition.update({ where: { id: edition.id }, data: { isOpen } });
   return ok(isOpen ? "Anket açıldı; yanıt alınıyor." : "Anket kapatıldı; artık yanıt alınmıyor.");
@@ -60,7 +70,8 @@ export async function setSurveyOpen(_: ActionState, formData: FormData) {
 // those who answered while they were off (send=1); otherwise they stay without one.
 export async function setCertificates(_: ActionState, formData: FormData) {
   await requireAdmin();
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   const on = formData.get("on") === "1";
   if (on && edition.anonymous) return fail("Anonim ankette sertifika verilemez; önce anonimliği kapatın.");
   await db.edition.update({ where: { id: edition.id }, data: { certificates: on } });
@@ -84,7 +95,8 @@ function participantsOf(formData: FormData): { error: string } | { data: { anony
 
 export async function setParticipants(_: ActionState, formData: FormData) {
   await requireAdmin();
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   const participants = participantsOf(formData);
   if ("error" in participants) return fail(participants.error);
   await db.edition.update({ where: { id: edition.id }, data: participants.data });
@@ -93,7 +105,8 @@ export async function setParticipants(_: ActionState, formData: FormData) {
 
 export async function setMode(_: ActionState, formData: FormData) {
   await requireAdmin();
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   const mode = formData.get("mode") === "SESSION" ? "SESSION" : "EVENT";
   await db.edition.update({ where: { id: edition.id }, data: { mode } });
   return ok(mode === "EVENT" ? "Toplantı bazında moda geçildi." : "Konuşmacı bazında moda geçildi.");
@@ -133,7 +146,8 @@ export async function saveEventInfo(_: ActionState, formData: FormData) {
     show.showVenue && (d.venueTr.length < 2 || d.venueEn.length < 2) && "Etkinlik yeri (TR ve EN)",
   ].filter(Boolean);
   if (missing.length) return fail(`Ankette gösterilecek alanlar boş: ${missing.join(", ")}. Doldurun ya da “Ankette göster” işaretini kaldırın.`);
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   await db.edition.update({ where: { id: edition.id }, data: { ...d, ...show } });
   return ok("Etkinlik bilgileri kaydedildi.");
 }
@@ -169,7 +183,8 @@ async function overlaps(editionId: string, startsAt: Date, endsAt: Date, exceptI
 
 export async function createSession(_: ActionState, formData: FormData) {
   await requireAdmin();
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   const result = await readSession(formData);
   if (!result.data) return fail(result.error!);
   if (await overlaps(edition.id, result.data.startsAt, result.data.endsAt)) {
@@ -183,7 +198,8 @@ export async function updateSession(_: ActionState, formData: FormData) {
   await requireAdmin();
   const id = objectId.safeParse(text(formData, "id"));
   if (!id.success) return fail("Oturum bulunamadı.");
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   const result = await readSession(formData);
   if (!result.data) return fail(result.error!);
   if (await overlaps(edition.id, result.data.startsAt, result.data.endsAt, id.data)) {
@@ -198,7 +214,8 @@ export async function deleteSession(_: ActionState, formData: FormData) {
   const id = objectId.safeParse(text(formData, "id"));
   if (!id.success) return fail("Oturum bulunamadı.");
   // Responses keep their own copy of the speaker and talk, so they stay intact.
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   await db.surveySession.deleteMany({ where: { id: id.data, editionId: edition.id } });
   return ok("Oturum silindi.");
 }
@@ -294,7 +311,8 @@ async function readQuestion(formData: FormData, editionId: string, currentId?: s
 
 export async function createQuestion(_: ActionState, formData: FormData) {
   await requireAdmin();
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   const result = await readQuestion(formData, edition.id);
   if (!result.data) return fail(result.error!);
   const last = await db.question.findFirst({ where: { editionId: edition.id }, orderBy: { order: "desc" }, select: { order: true } });
@@ -306,7 +324,8 @@ export async function updateQuestion(_: ActionState, formData: FormData) {
   await requireAdmin();
   const id = objectId.safeParse(text(formData, "id"));
   if (!id.success) return fail("Soru bulunamadı.");
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   const result = await readQuestion(formData, edition.id, id.data);
   if (!result.data) return fail(result.error!);
 
@@ -339,7 +358,8 @@ export async function deleteQuestion(_: ActionState, formData: FormData) {
   const id = objectId.safeParse(text(formData, "id"));
   if (!id.success) return fail("Soru bulunamadı.");
   // Answers already given keep the question text, so results stay readable.
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   // Questions shown only after an answer to this one would otherwise show to everyone.
   const all = await db.question.findMany({ where: { editionId: edition.id }, orderBy: { order: "asc" }, select: { showIf: true } });
   const dependents = all.flatMap((q, index) => (q.showIf?.questionId === id.data ? [index + 1] : []));
@@ -354,7 +374,8 @@ export async function moveQuestion(_: ActionState, formData: FormData) {
   await requireAdmin();
   const id = text(formData, "id");
   const direction = formData.get("direction") === "up" ? -1 : 1;
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   const questions = await db.question.findMany({ where: { editionId: edition.id }, orderBy: { order: "asc" }, select: { id: true } });
   const index = questions.findIndex((q) => q.id === id);
   const target = index + direction;
@@ -431,7 +452,12 @@ export async function updateUser(_: ActionState, formData: FormData) {
     password: String(formData.get("password") ?? ""),
   });
   if (!parsed.success) return fail(firstError(parsed.error));
-  const { password, ...data } = parsed.data;
+  // Only the admin themselves or a superadmin changes an e-mail or password: otherwise an admin
+  // could sign in as a colleague and see the years kept from them.
+  const own = self || isSuper(viewer);
+  const { password: newPassword, ...fields } = parsed.data;
+  const password = own ? newPassword : "";
+  const data = own ? fields : { name: fields.name };
   if (password && password.length < 8) return fail("Yeni şifre en az 8 karakter olmalı.");
   const rights = self ? null : await readRights(viewer, formData);
   if (rights && !rights.data) return fail(rights.error!);
@@ -520,9 +546,11 @@ export async function resendCertificate(_: ActionState, formData: FormData) {
   return ok(`Sertifika ${response.email} adresine gönderilmek üzere sıraya alındı.`);
 }
 
-export async function resendFailedCertificates() {
+export async function resendFailedCertificates(_: ActionState, formData: FormData) {
   await requireAdmin();
-  const count = await requeueFailedMails((await adminEdition()).id);
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
+  const count = await requeueFailedMails(edition.id);
   return ok(count ? `${count} başarısız e-posta yeniden sıraya alındı.` : "Başarısız e-posta yok.");
 }
 
@@ -557,7 +585,8 @@ export async function saveContent(_: ActionState, formData: FormData) {
   // The whole tree is stored (not only the changes), so this year keeps exactly these texts
   // even when the defaults in the code change later.
   const clean = Object.fromEntries(Object.entries(content).filter(([key]) => CONTENT_KEYS.includes(key)));
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   // shortcut: check and write are two steps; two saves in the same millisecond could still both
   // pass. Enough for a few admins; a version field updated with a filter would close it.
   if (text(formData, "version") !== contentVersion(edition.content)) {
@@ -572,9 +601,10 @@ export async function saveContent(_: ActionState, formData: FormData) {
 }
 
 // Back to the defaults of the code (everything saved for this year is dropped).
-export async function resetContent() {
+export async function resetContent(_: ActionState, formData: FormData) {
   await requireAdmin();
-  const edition = await adminEdition();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
   await db.edition.update({ where: { id: edition.id }, data: { content: {} } });
   revalidatePath("/", "layout");
   return ok("İçerik varsayılanlara döndürüldü.");
@@ -798,7 +828,7 @@ export async function createEvent(_: ActionState, formData: FormData) {
   }
 
   // Multiple surveys in the same year require a survey-only course event; so does a course box.
-  const surveyOnly = formData.get("surveyOnly") === "on" || sources.length > 1 || box.kind === "COURSES";
+  const surveyOnly = formData.get("surveyOnly") === "on" || sources.length > 1 || box.kind !== "EVENTS";
   const access = await readAccess(viewer, formData, box.id);
   const copyParticipants = sources.length > 0 && formData.get("copyParticipants") === "on";
   const participants = copyParticipants ? null : participantsOf(formData);
@@ -1071,7 +1101,7 @@ export async function updateEvent(_: ActionState, formData: FormData) {
       name: parsed.data.name,
       certificatePrefix: parsed.data.prefix,
       order: parsed.data.order,
-      surveyOnly: formData.get("surveyOnly") === "on" || box.kind === "COURSES",
+      surveyOnly: formData.get("surveyOnly") === "on" || box.kind !== "EVENTS",
       departmentId: box.id,
     },
   });

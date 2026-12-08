@@ -152,11 +152,20 @@ export default async function UsersPage() {
                       <input name="name" required defaultValue={user.name} className={inputClass} />
                     </Field>
                     <Field label="E-posta">
-                      <input name="email" type="email" required defaultValue={user.email} className={inputClass} />
+                      <input
+                        name="email"
+                        type="email"
+                        required
+                        defaultValue={user.email}
+                        readOnly={user.id !== me.id && !isSuper(me)}
+                        className={`${inputClass} read-only:bg-surface read-only:text-muted`}
+                      />
                     </Field>
-                    <Field label="Yeni şifre" hint="Değiştirmeyecekseniz boş bırakın (en az 8 karakter).">
-                      <input name="password" type="password" autoComplete="new-password" className={inputClass} />
-                    </Field>
+                    {(user.id === me.id || isSuper(me)) && (
+                      <Field label="Yeni şifre" hint="Değiştirmeyecekseniz boş bırakın (en az 8 karakter).">
+                        <input name="password" type="password" autoComplete="new-password" className={inputClass} />
+                      </Field>
+                    )}
                   </div>
                   {user.id !== me.id && rights(user)}
                   <SubmitButton tone="navy" className="mt-4">

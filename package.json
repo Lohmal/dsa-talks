@@ -8,7 +8,8 @@
     "start": "next start -p 8080",
     "lint": "eslint",
     "postinstall": "prisma generate",
-    "db:push": "prisma db push"
+    "db:push": "prisma db push",
+    "check": "tsx src/lib/access.check.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
