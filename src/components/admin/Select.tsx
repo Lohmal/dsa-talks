@@ -24,6 +24,7 @@ export default function Select({
   searchable = false,
   searchPlaceholder = "Ara…",
   className = "",
+  icon,
 }: {
   options: SelectOption[];
   value?: string;
@@ -36,6 +37,7 @@ export default function Select({
   searchable?: boolean;
   searchPlaceholder?: string;
   className?: string;
+  icon?: React.ReactNode; // shows only this icon as the button (folded sidebar); the list is the same
 }) {
   const [own, setOwn] = useState(defaultValue ?? options[0]?.value ?? "");
   const current = value ?? own;
@@ -173,12 +175,17 @@ export default function Select({
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onKeyDown}
-        className={`flex w-full items-center justify-between gap-3 rounded-xl bg-white px-3.5 py-2.5 text-left text-sm font-semibold text-ink ring-1 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:cursor-not-allowed disabled:opacity-70 ${
+        title={icon ? `${label}: ${selected?.label ?? ""}` : undefined}
+        className={icon ? `grid size-9 place-items-center rounded-lg transition-colors disabled:opacity-70 ${open ? "bg-white/15 text-white" : "text-white/60 hover:bg-white/10 hover:text-white"}` : `flex w-full items-center justify-between gap-3 rounded-xl bg-white px-3.5 py-2.5 text-left text-sm font-semibold text-ink ring-1 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-ink disabled:cursor-not-allowed disabled:opacity-70 ${
           open ? "ring-2 ring-ink" : "ring-line hover:ring-ink/30"
         }`}
       >
-        <span className="min-w-0 truncate">{selected?.label ?? ""}</span>
-        {loading ? (
+        {icon ? (
+          loading ? <Loader2 className="size-5 animate-spin" /> : icon
+        ) : (
+          <span className="min-w-0 truncate">{selected?.label ?? ""}</span>
+        )}
+        {icon ? null : loading ? (
           <Loader2 className="size-4 shrink-0 animate-spin text-brand" />
         ) : (
           <ChevronDown className={`size-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} />

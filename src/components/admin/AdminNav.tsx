@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   BarChart3,
   CalendarRange,
+  ChevronsUpDown,
   ExternalLink,
   FilePenLine,
   Copy,
@@ -236,7 +237,7 @@ function SidebarContent({
             </button>
           )}
         </div>
-        {!collapsed && <EditionPicker editions={editions} current={current} label={surveysOnly ? "Anket" : "Etkinlik ve yıl"} />}
+        <EditionPicker editions={editions} current={current} label={surveysOnly ? "Anket" : "Etkinlik ve yıl"} compact={collapsed} />
       </div>
 
       <nav
@@ -311,13 +312,25 @@ function SidebarContent({
 }
 
 // Which event year the "Seçili yıl" pages work on; the choice is kept in a cookie.
-function EditionPicker({ editions, current, label }: { editions: EditionChoice[]; current: CurrentEdition; label: string }) {
+// compact: the folded sidebar shows the picker as an icon that opens the same list.
+function EditionPicker({
+  editions,
+  current,
+  label,
+  compact,
+}: {
+  editions: EditionChoice[];
+  current: CurrentEdition;
+  label: string;
+  compact: boolean;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <div>
-      <p className="mb-1.5 text-[0.65rem] font-bold uppercase tracking-[0.25em] text-white/40">{label}</p>
+    <div className={compact ? "flex justify-center" : undefined}>
+      {!compact && <p className="mb-1.5 text-[0.65rem] font-bold uppercase tracking-[0.25em] text-white/40">{label}</p>}
       <Select
+        icon={compact ? <ChevronsUpDown className="size-5" /> : undefined}
         label={label}
         value={current.id}
         options={editions.map(({ id, label, group }) => ({ value: id, label, group }))}
