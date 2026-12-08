@@ -1,5 +1,6 @@
 import { siteUrl } from "@/config/url";
 import { requireAdmin } from "@/lib/admin";
+import { onList } from "@/lib/access";
 import { db } from "@/lib/db";
 import { adminEdition, editionFileSlug, editionLabel, surveyPath } from "@/lib/editions";
 import { Badge, Card, PageHeader } from "@/components/admin/ui";
@@ -8,13 +9,15 @@ import QrCard from "@/components/admin/QrCard";
 export const metadata = { title: "QR Kod" };
 
 export default async function QrPage() {
-  await requireAdmin();
+  const viewer = await requireAdmin();
   const edition = await adminEdition();
   const path = surveyPath(edition);
-  const siblings = await db.edition.findMany({
-    where: { eventId: edition.eventId, year: edition.year, id: { not: edition.id } },
-    orderBy: { createdAt: "asc" },
-  });
+  const siblings = (
+    await db.edition.findMany({
+      where: { eventId: edition.eventId, year: edition.year, id: { not: edition.id } },
+      orderBy: { createdAt: "asc" },
+    })
+  ).filter((sibling) => onList(viewer, sibling));
 
   const displayName = (item: typeof edition) =>
     item.label ? `${item.eventName || item.event.name} · ${item.label}` : item.eventName || item.event.name;

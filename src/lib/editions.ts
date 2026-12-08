@@ -2,9 +2,12 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import type { Edition, Event } from "@prisma/client";
 import { db } from "./db";
 import { ensureDefaults } from "./bootstrap";
+import { requireAdmin } from "./admin";
+import { canSee, inBox, isSuper, onList } from "./access";
 import { withDefaults } from "./bilingual";
 import { conferenceDefaults, type ConferenceContent } from "@/confdsa/content";
 import { eventDefaults, type EventContent } from "@/content/event";
@@ -51,16 +54,46 @@ export const listEvents = cache(async () => {
   return events.map((event) => ({ ...event, editions: editions.filter((edition) => edition.eventId === event.id) }));
 });
 
+// The boxes (departments) in their order of creation.
+export const listDepartments = cache(() => db.department.findMany({ orderBy: { createdAt: "asc" } }));
+
+// The events the signed-in admin sees, each with only the years they see (src/lib/access.ts);
+// events left without a year are left out. Superadmins see everything.
+export const visibleEvents = cache(async () => {
+  const viewer = await requireAdmin();
+  const events = await listEvents();
+  if (isSuper(viewer)) return events;
+  return events
+    .filter((event) => inBox(viewer, event))
+    .map((event) => ({ ...event, editions: event.editions.filter((edition) => onList(viewer, edition)) }))
+    .filter((event) => event.editions.length > 0);
+});
+
+// A year by id, only if the signed-in admin sees it: every action that takes an id checks this.
+export async function visibleEdition(id: string) {
+  const viewer = await requireAdmin();
+  const edition = await getEdition(id);
+  return edition && canSee(viewer, edition.event, edition) ? edition : null;
+}
+
 // The year the admin panel works on: chosen with the selector at the top of the panel (a
-// cookie), otherwise the current DSATalks year, otherwise any year.
+// cookie) if the admin sees it, otherwise the first year they see (for superadmins the current
+// DSATalks year). An admin who sees no year yet goes to the start page to open one.
 export const ADMIN_EDITION_COOKIE = "admin-edition";
 
 export const adminEdition = cache(async (): Promise<EditionWithEvent> => {
+  const viewer = await requireAdmin();
   const chosen = (await cookies()).get(ADMIN_EDITION_COOKIE)?.value;
-  const edition = (chosen && (await getEdition(chosen))) || (await findEdition("dsatalks"));
+  const edition = chosen ? await visibleEdition(chosen) : null;
   if (edition) return edition;
-  const any = await db.edition.findFirstOrThrow({ orderBy: { createdAt: "asc" } });
-  return (await getEdition(any.id))!;
+  if (isSuper(viewer)) {
+    const dsatalks = await findEdition("dsatalks");
+    if (dsatalks) return dsatalks;
+  }
+  const first = (await visibleEvents()).find((event) => event.editions.length > 0);
+  if (!first) redirect("/admin/baslangic");
+  const { editions, ...event } = first;
+  return { ...(editions.find((e) => e.year === event.currentYear) ?? editions[0]), event };
 });
 
 // The content of a year: what was saved in the panel over the defaults of its template.

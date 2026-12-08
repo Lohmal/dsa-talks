@@ -5,6 +5,9 @@ import { Plus } from "lucide-react";
 import { ActionForm, SubmitButton, type FormAction } from "./forms";
 import { Field, inputClass } from "./ui";
 import Select, { type SelectOption } from "./Select";
+import AccessFields, { type Person } from "./AccessFields";
+
+export type BoxChoice = { id: string; name: string; kind: "EVENTS" | "COURSES" | "SAMPLES" };
 
 export type CopySourceOption = SelectOption & {
   surveyOnly?: boolean;
@@ -13,22 +16,30 @@ export type CopySourceOption = SelectOption & {
 
 // Form for creating a new event or course, optionally cloning all surveys, texts, questions
 // (including conditional follow-ups) and participant settings from an existing event/course.
+// boxes: where the admin may open something; members: the admins of each box ("Kimler görebilir").
 export default function NewEventForm({
   action,
   defaultYear,
   copyOptions,
+  boxes,
+  members,
 }: {
   action: FormAction;
   defaultYear: number;
   copyOptions: CopySourceOption[];
+  boxes: BoxChoice[];
+  members: Record<string, Person[]>;
 }) {
   const [copyFrom, setCopyFrom] = useState("");
   const [surveyOnly, setSurveyOnly] = useState(false);
   const [copyParticipants, setCopyParticipants] = useState(true);
+  const [boxId, setBoxId] = useState(boxes[0]?.id ?? "");
 
+  const box = boxes.find((b) => b.id === boxId);
   const selected = copyOptions.find((o) => o.value === copyFrom);
   const copying = copyFrom !== "";
-  const mustBeSurveyOnly = selected?.multiSurvey === true;
+  // A course box holds course surveys only; several surveys in one year need one too.
+  const mustBeSurveyOnly = selected?.multiSurvey === true || box?.kind === "COURSES";
 
   const onCopyChange = (next: string) => {
     setCopyFrom(next);
@@ -38,6 +49,19 @@ export default function NewEventForm({
 
   return (
     <ActionForm action={action} className="space-y-4">
+      {boxes.length > 1 ? (
+        <Field label="Bölüm" hint="Etkinlik veya ders bu bölümde durur; bölümün adminleri görür.">
+          <Select
+            name="departmentId"
+            label="Bölüm"
+            value={boxId}
+            onChange={setBoxId}
+            options={boxes.map((b) => ({ value: b.id, label: b.name, hint: b.kind === "EVENTS" ? "Etkinlikler" : b.kind === "SAMPLES" ? "Örnekler" : "Ders anketleri" }))}
+          />
+        </Field>
+      ) : (
+        <input type="hidden" name="departmentId" value={boxId} />
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Ad">
           <input name="name" placeholder="DSA102 – Veri Yapıları" className={inputClass} />
@@ -105,6 +129,8 @@ export default function NewEventForm({
           )}
         </div>
       )}
+
+      <AccessFields key={boxId} people={members[boxId] ?? []} />
 
       <label className="flex w-fit items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-ink ring-1 ring-line">
         <input

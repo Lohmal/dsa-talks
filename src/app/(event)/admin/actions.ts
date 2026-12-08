@@ -9,7 +9,8 @@ import { signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import type { Event } from "@prisma/client";
-import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, editionLabel, emailDomains, eventContent, getEdition, type EditionWithEvent } from "@/lib/editions";
+import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, editionLabel, emailDomains, eventContent, getEdition, visibleEdition, type EditionWithEvent } from "@/lib/editions";
+import { accessList, canCreateIn, canDeleteEvent, canManageEvent, canManageUser, canSee, isSuper, roleOf, type Viewer } from "@/lib/access";
 import { seedQuestions } from "@/lib/bootstrap";
 import { eventDefaults } from "@/content/event";
 import { fromIstanbul } from "@/lib/time";
@@ -34,8 +35,7 @@ const firstError = (error: z.ZodError) => error.issues[0]?.message ?? "Geçersiz
 // ── Event year shown in the panel ─────────────────────────────────────────────────────
 
 export async function selectEdition(id: string) {
-  await requireAdmin();
-  if (!(await getEdition(id))) return;
+  if (!(await visibleEdition(id))) return;
   (await cookies()).set(ADMIN_EDITION_COOKIE, id, { httpOnly: true, sameSite: "lax", path: "/admin", maxAge: 60 * 60 * 24 * 365 });
   revalidatePath("/admin", "layout");
 }
@@ -375,8 +375,23 @@ const user = z.object({
 
 const isDuplicateEmail = (error: unknown) => (error as { code?: string })?.code === "P2002";
 
+// Role and boxes from the user form. Only superadmins hand out the superadmin role; an admin
+// gives only boxes of their own. The samples box is never given: everyone copies from it anyway.
+async function readRights(viewer: Viewer, formData: FormData) {
+  const role = isSuper(viewer) && formData.get("role") === "SUPERADMIN" ? "SUPERADMIN" : "ADMIN";
+  const boxes = await db.department.findMany({ where: { kind: { not: "SAMPLES" } }, select: { id: true } });
+  const departmentIds = [...new Set(formData.getAll("departmentIds").map(String))].filter(
+    (id) => boxes.some((box) => box.id === id) && (isSuper(viewer) || viewer.departmentIds.includes(id)),
+  );
+  if (role === "ADMIN" && departmentIds.length === 0) return { error: "En az bir bölüm seçin." };
+  return { data: { role, departmentIds: role === "SUPERADMIN" ? [] : departmentIds } as const };
+}
+
+const isLastSuperadmin = async (target: { role?: "SUPERADMIN" | "ADMIN" | null }) =>
+  roleOf(target) === "SUPERADMIN" && (await db.user.count({ where: { role: "SUPERADMIN" } })) <= 1;
+
 export async function createUser(_: ActionState, formData: FormData) {
-  await requireAdmin();
+  const viewer = await requireAdmin();
   const parsed = user.safeParse({
     name: text(formData, "name"),
     email: text(formData, "email").toLowerCase(),
@@ -384,12 +399,15 @@ export async function createUser(_: ActionState, formData: FormData) {
   });
   if (!parsed.success) return fail(firstError(parsed.error));
   if (parsed.data.password.length < 8) return fail("Şifre en az 8 karakter olmalı.");
+  const rights = await readRights(viewer, formData);
+  if (!rights.data) return fail(rights.error!);
   try {
     await db.user.create({
       data: {
         name: parsed.data.name,
         email: parsed.data.email,
         passwordHash: await bcrypt.hash(parsed.data.password, 10),
+        ...rights.data,
       },
     });
   } catch (error) {
@@ -399,10 +417,14 @@ export async function createUser(_: ActionState, formData: FormData) {
   return ok("Yönetici eklendi.");
 }
 
+// Changes an admin. Everyone changes their own name, e-mail and password here, but never their
+// own role or boxes.
 export async function updateUser(_: ActionState, formData: FormData) {
-  const me = await requireAdmin();
+  const viewer = await requireAdmin();
   const id = objectId.safeParse(text(formData, "id"));
-  if (!id.success) return fail("Yönetici bulunamadı.");
+  const target = id.success ? await db.user.findUnique({ where: { id: id.data } }) : null;
+  const self = target?.id === viewer.id;
+  if (!target || (!self && !canManageUser(viewer, target))) return fail("Yönetici bulunamadı.");
   const parsed = user.safeParse({
     name: text(formData, "name"),
     email: text(formData, "email").toLowerCase(),
@@ -411,41 +433,87 @@ export async function updateUser(_: ActionState, formData: FormData) {
   if (!parsed.success) return fail(firstError(parsed.error));
   const { password, ...data } = parsed.data;
   if (password && password.length < 8) return fail("Yeni şifre en az 8 karakter olmalı.");
+  const rights = self ? null : await readRights(viewer, formData);
+  if (rights && !rights.data) return fail(rights.error!);
+  if (rights?.data.role === "ADMIN" && (await isLastSuperadmin(target))) return fail("Son süper admin admin yapılamaz.");
   try {
     await db.user.update({
-      where: { id: id.data },
-      data: { ...data, ...(password && { passwordHash: await bcrypt.hash(password, 10) }) },
+      where: { id: target.id },
+      data: { ...data, ...rights?.data, ...(password && { passwordHash: await bcrypt.hash(password, 10) }) },
     });
   } catch (error) {
     if (isDuplicateEmail(error)) return fail("Bu e-posta adresiyle bir yönetici zaten var.");
     throw error;
   }
   // A new password ends every session of that admin, including this one.
-  if (password && id.data === me.id) await signOut({ redirectTo: "/admin/login" });
+  if (password && self) await signOut({ redirectTo: "/admin/login" });
   return ok(password ? "Bilgiler ve şifre güncellendi." : "Bilgiler güncellendi.");
 }
 
+// Superadmins remove anyone (but the last superadmin); admins only the admins they manage.
 export async function deleteUser(_: ActionState, formData: FormData) {
-  const me = await requireAdmin();
+  const viewer = await requireAdmin();
   const id = objectId.safeParse(text(formData, "id"));
-  if (!id.success) return fail("Yönetici bulunamadı.");
-  if ((await db.user.count()) <= 1) return fail("Son yönetici silinemez; önce başka bir yönetici ekleyin.");
-  await db.user.delete({ where: { id: id.data } }).catch(() => null);
-  if (id.data === me.id) await signOut({ redirectTo: "/admin/login" });
+  const target = id.success ? await db.user.findUnique({ where: { id: id.data } }) : null;
+  const self = target?.id === viewer.id;
+  if (!target || (!self && !canManageUser(viewer, target))) return fail("Yönetici bulunamadı.");
+  if (await isLastSuperadmin(target)) return fail("Son süper admin silinemez; önce başka bir süper admin ekleyin.");
+  await db.user.delete({ where: { id: target.id } }).catch(() => null);
+  if (self) await signOut({ redirectTo: "/admin/login" });
   return ok("Yönetici silindi.");
+}
+
+// ── Boxes (departments): superadmins only ─────────────────────────────────────────────
+
+const departmentName = z.string().min(2, "Bölüm adı gerekli.").max(80, "Bölüm adı çok uzun.");
+
+export async function createDepartment(_: ActionState, formData: FormData) {
+  if (!isSuper(await requireAdmin())) return fail("Bölümleri yalnızca süper adminler yönetir.");
+  const name = departmentName.safeParse(text(formData, "name"));
+  if (!name.success) return fail(firstError(name.error));
+  const kind = formData.get("kind") === "EVENTS" ? "EVENTS" : "COURSES";
+  await db.department.create({ data: { name: name.data, kind } });
+  return ok(`${name.data} eklendi.`);
+}
+
+export async function renameDepartment(_: ActionState, formData: FormData) {
+  if (!isSuper(await requireAdmin())) return fail("Bölümleri yalnızca süper adminler yönetir.");
+  const id = objectId.safeParse(text(formData, "id"));
+  const name = departmentName.safeParse(text(formData, "name"));
+  if (!id.success) return fail("Bölüm bulunamadı.");
+  if (!name.success) return fail(firstError(name.error));
+  await db.department.updateMany({ where: { id: id.data }, data: { name: name.data } });
+  return ok("Bölüm adı kaydedildi.");
+}
+
+// Only an empty box goes; it leaves the admins who had it. The samples box stays.
+export async function deleteDepartment(_: ActionState, formData: FormData) {
+  if (!isSuper(await requireAdmin())) return fail("Bölümleri yalnızca süper adminler yönetir.");
+  const id = objectId.safeParse(text(formData, "id"));
+  const box = id.success ? await db.department.findUnique({ where: { id: id.data } }) : null;
+  if (!box) return fail("Bölüm bulunamadı.");
+  if (box.kind === "SAMPLES") return fail("Örnek anketler bölümü silinemez.");
+  if (await db.event.count({ where: { departmentId: box.id } })) return fail("İçinde etkinlik veya ders olan bölüm silinemez.");
+  const holders = await db.user.findMany({ where: { departmentIds: { has: box.id } }, select: { id: true, departmentIds: true } });
+  await db.$transaction([
+    ...holders.map((holder) =>
+      db.user.update({ where: { id: holder.id }, data: { departmentIds: holder.departmentIds.filter((d) => d !== box.id) } }),
+    ),
+    db.department.delete({ where: { id: box.id } }),
+  ]);
+  return ok(`${box.name} silindi.`);
 }
 
 // ── Responses ───────────────────────────────────────────────────────────────────────
 
 export async function resendCertificate(_: ActionState, formData: FormData) {
-  await requireAdmin();
   const id = objectId.safeParse(text(formData, "id"));
   const response = id.success ? await db.response.findUnique({ where: { id: id.data } }) : null;
-  if (!response) return fail("Yanıt bulunamadı.");
+  const edition = response && (await visibleEdition(response.editionId));
+  if (!response || !edition) return fail("Yanıt bulunamadı.");
   if (response.emailStatus === "anonymous") return fail("Anonim yanıta sertifika verilemez.");
   // Certificates off for the year: nobody gets one, not even by hand.
-  const edition = await db.edition.findUnique({ where: { id: response.editionId } });
-  if (!edition || !certificatesOn(edition)) {
+  if (!certificatesOn(edition)) {
     return fail("Bu yıl için sertifika kapalı. Önce Anket Ayarları → Sertifika'dan açın.");
   }
   await queueCertificateMail(response.id);
@@ -459,10 +527,10 @@ export async function resendFailedCertificates() {
 }
 
 export async function deleteResponse(_: ActionState, formData: FormData) {
-  await requireAdmin();
   const id = objectId.safeParse(text(formData, "id"));
-  if (!id.success) return fail("Yanıt bulunamadı.");
-  await db.response.delete({ where: { id: id.data } }).catch(() => null);
+  const response = id.success ? await db.response.findUnique({ where: { id: id.data }, select: { id: true, editionId: true } }) : null;
+  if (!response || !(await visibleEdition(response.editionId))) return fail("Yanıt bulunamadı.");
+  await db.response.delete({ where: { id: response.id } }).catch(() => null);
   revalidatePath("/admin", "layout");
   redirect("/admin/responses");
 }
@@ -540,22 +608,37 @@ async function chooseEdition(id: string) {
 type CopyFlags = { texts: boolean; speakers: boolean; committees: boolean; questions: boolean; survey: boolean };
 
 // Resolves a copy selector value: either "year:<eventId>:<year>" (all surveys of that year)
-// or a single edition ObjectId.
-async function resolveCopySources(raw: string): Promise<EditionWithEvent[]> {
+// or a single edition ObjectId. Only years the admin sees count, and every sample survey.
+async function resolveCopySources(viewer: Viewer, raw: string): Promise<EditionWithEvent[]> {
   if (!raw) return [];
   const yearMatch = /^year:([a-f0-9]{24}):(\d{4})$/.exec(raw);
-  if (yearMatch) {
-    const [, eventId, yearStr] = yearMatch;
-    const event = await db.event.findUnique({ where: { id: eventId } });
-    if (!event) return [];
-    const editions = await db.edition.findMany({
-      where: { eventId, year: Number(yearStr) },
-      orderBy: { createdAt: "asc" },
-    });
-    return editions.map((edition) => ({ ...edition, event }));
-  }
-  const single = await getEdition(raw);
-  return single ? [single] : [];
+  const eventId = yearMatch ? yearMatch[1] : (await getEdition(raw))?.eventId;
+  const event = eventId ? await db.event.findUnique({ where: { id: eventId } }) : null;
+  if (!event) return [];
+  const editions = yearMatch
+    ? await db.edition.findMany({ where: { eventId: event.id, year: Number(yearMatch[2]) }, orderBy: { createdAt: "asc" } })
+    : await db.edition.findMany({ where: { id: raw } });
+  const box = event.departmentId ? await db.department.findUnique({ where: { id: event.departmentId } }) : null;
+  return editions
+    .filter((edition) => box?.kind === "SAMPLES" || canSee(viewer, event, edition))
+    .map((edition) => ({ ...edition, event }));
+}
+
+// "Kimler görebilir" of a form: everyone of the box (but those ticked) or only those ticked.
+async function readAccess(viewer: Viewer, formData: FormData, departmentId: string | null) {
+  const members = departmentId ? await boxMembers(departmentId) : [];
+  return accessList(
+    viewer,
+    formData.get("accessMode") === "selected",
+    formData.getAll("accessUserIds").map(String),
+    members.map((member) => member.id),
+  );
+}
+
+// The admins of a box (superadmins see everything anyway and are never on a list).
+async function boxMembers(departmentId: string) {
+  const users = await db.user.findMany({ where: { departmentIds: { has: departmentId } }, select: { id: true, role: true } });
+  return users.filter((user) => roleOf(user) === "ADMIN");
 }
 
 // Removes years made by a copy that failed half-way, with their questions and sessions.
@@ -608,6 +691,7 @@ async function cloneOneEdition({
   label,
   surveySlug,
   copy,
+  access,
   participantOverride,
 }: {
   source: EditionWithEvent;
@@ -616,6 +700,7 @@ async function cloneOneEdition({
   label: string | null;
   surveySlug: string | null;
   copy: CopyFlags;
+  access: { accessSelected: boolean; accessUserIds: string[] };
   participantOverride?: { anonymous: boolean; emailDomains: string; certificates?: false } | null;
 }) {
   const conference = source.event.template === "CONFERENCE";
@@ -671,6 +756,7 @@ async function cloneOneEdition({
       content: JSON.parse(JSON.stringify(content)),
       ...survey,
       ...participants,
+      ...access,
     },
   });
 
@@ -687,7 +773,7 @@ async function cloneOneEdition({
 // A new event (always the one-page event template), with its first year and either the default
 // texts/questions or copies from an existing event/course year or survey.
 export async function createEvent(_: ActionState, formData: FormData) {
-  await requireAdmin();
+  const viewer = await requireAdmin();
   const parsed = z
     .object({ name: z.string().min(2, "Etkinlik adı gerekli.").max(60), slug: slugSchema, prefix: prefixSchema, year: yearSchema })
     .safeParse({
@@ -700,22 +786,36 @@ export async function createEvent(_: ActionState, formData: FormData) {
   const { name, slug, prefix, year } = parsed.data;
   if (slug === "confdsa" || (await db.event.findUnique({ where: { slug } }))) return fail("Bu kısa adla bir etkinlik zaten var.");
 
+  const boxId = text(formData, "departmentId");
+  const box = objectId.safeParse(boxId).success ? await db.department.findUnique({ where: { id: boxId } }) : null;
+  if (!box || !canCreateIn(viewer, box)) return fail("Bir bölüm seçin.");
+
   const copyFrom = text(formData, "copyFrom");
-  const sources = copyFrom ? await resolveCopySources(copyFrom) : [];
+  const sources = copyFrom ? await resolveCopySources(viewer, copyFrom) : [];
   if (copyFrom && !sources.length) return fail("Kopyalanacak etkinlik veya anket bulunamadı.");
   if (sources.length && sources[0].event.template !== "EVENT") {
     return fail("Konferans şablonundan etkinlik kopyalanamaz.");
   }
 
-  // Multiple surveys in the same year require a survey-only course event.
-  const surveyOnly = formData.get("surveyOnly") === "on" || sources.length > 1;
+  // Multiple surveys in the same year require a survey-only course event; so does a course box.
+  const surveyOnly = formData.get("surveyOnly") === "on" || sources.length > 1 || box.kind === "COURSES";
+  const access = await readAccess(viewer, formData, box.id);
   const copyParticipants = sources.length > 0 && formData.get("copyParticipants") === "on";
   const participants = copyParticipants ? null : participantsOf(formData);
   if (participants && "error" in participants) return fail(participants.error);
 
   const last = await db.event.findFirst({ orderBy: { order: "desc" }, select: { order: true } });
   const event = await db.event.create({
-    data: { slug, name, template: "EVENT", certificatePrefix: prefix, currentYear: year, order: (last?.order ?? 0) + 1, surveyOnly },
+    data: {
+      slug,
+      name,
+      template: "EVENT",
+      certificatePrefix: prefix,
+      currentYear: year,
+      order: (last?.order ?? 0) + 1,
+      surveyOnly,
+      departmentId: box.id,
+    },
   });
   // A copy that fails half-way leaves no half-made event behind.
   try {
@@ -737,6 +837,7 @@ export async function createEvent(_: ActionState, formData: FormData) {
           label: src.label,
           surveySlug: isWholeYear ? src.surveySlug : null,
           copy,
+          access,
           participantOverride: participants ? participants.data : null,
         });
         created.push(edition);
@@ -785,6 +886,7 @@ export async function createEvent(_: ActionState, formData: FormData) {
         // A course survey usually gives no certificate; it can be switched on in Anket Ayarları.
         ...(surveyOnly && { certificates: false, showSpeaker: false, showDateTime: false, showVenue: false }),
         ...(participants ? participants.data : {}),
+        ...access,
         eventName: name,
         speakersText: "",
         eventDateTr: "",
@@ -807,18 +909,16 @@ export async function createEvent(_: ActionState, formData: FormData) {
 // A new year of an event, or (for survey-only events such as courses) an additional named survey
 // (or a full year of surveys) copied from the same or another event/course.
 export async function createEdition(_: ActionState, formData: FormData) {
-  await requireAdmin();
+  const viewer = await requireAdmin();
   const rawSource = text(formData, "sourceId");
-  const sources = await resolveCopySources(rawSource);
+  const sources = await resolveCopySources(viewer, rawSource);
   if (!sources.length) return fail("Kopyalanacak kayıt bulunamadı.");
 
   const targetIdRaw = text(formData, "targetEventId");
-  const targetEvent = targetIdRaw
-    ? objectId.safeParse(targetIdRaw).success
-      ? await db.event.findUnique({ where: { id: targetIdRaw } })
-      : null
-    : sources[0].event;
-  if (!targetEvent) return fail("Hedef etkinlik bulunamadı.");
+  const targetEvent = objectId.safeParse(targetIdRaw).success ? await db.event.findUnique({ where: { id: targetIdRaw } }) : null;
+  const targetYears = targetEvent ? await db.edition.findMany({ where: { eventId: targetEvent.id } }) : [];
+  if (!targetEvent || !canManageEvent(viewer, targetEvent, targetYears)) return fail("Hedef etkinlik bulunamadı.");
+  const access = await readAccess(viewer, formData, targetEvent.departmentId ?? null);
   if (sources[0].event.template !== targetEvent.template) {
     return fail("Farklı şablonlar arasında kopyalama yapılamaz.");
   }
@@ -866,6 +966,7 @@ export async function createEdition(_: ActionState, formData: FormData) {
           label: isCourse ? src.label : null,
           surveySlug: isCourse ? src.surveySlug : null,
           copy: copyFlags,
+          access,
         });
         created.push(edition);
       }
@@ -912,6 +1013,7 @@ export async function createEdition(_: ActionState, formData: FormData) {
     label,
     surveySlug,
     copy: copyFlags,
+    access,
   });
   if (copy("makeCurrent")) await db.event.update({ where: { id: targetEvent.id }, data: { currentYear: year.data } });
   await chooseEdition(edition.id);
@@ -921,8 +1023,7 @@ export async function createEdition(_: ActionState, formData: FormData) {
 
 // Sets or clears the display name (label) of a survey-only edition (e.g. "Ara Dönem", "Dönem Sonu").
 export async function renameEdition(_: ActionState, formData: FormData) {
-  await requireAdmin();
-  const edition = await getEdition(text(formData, "id"));
+  const edition = await visibleEdition(text(formData, "id"));
   if (!edition) return fail("Anket bulunamadı.");
   if (!edition.event.surveyOnly) return fail("Yalnızca ders anketlerine ad verilebilir.");
   const label = text(formData, "label").slice(0, 60) || null;
@@ -931,10 +1032,19 @@ export async function renameEdition(_: ActionState, formData: FormData) {
   return ok(label ? `Anket adı “${label}” olarak kaydedildi.` : "Anket adı temizlendi.");
 }
 
+// "Kimler görebilir" of a year, changed after it was opened.
+export async function setEditionAccess(_: ActionState, formData: FormData) {
+  const viewer = await requireAdmin();
+  const edition = await visibleEdition(text(formData, "id"));
+  if (!edition) return fail("Kayıt bulunamadı.");
+  const access = await readAccess(viewer, formData, edition.event.departmentId ?? null);
+  await db.edition.update({ where: { id: edition.id }, data: access });
+  return ok(`${editionLabel(edition)}: görebilecekler kaydedildi.`);
+}
+
 // The year shown at the address of the event (and on the home page for CONFDSA).
 export async function makeCurrentYear(_: ActionState, formData: FormData) {
-  await requireAdmin();
-  const edition = await getEdition(text(formData, "id"));
+  const edition = await visibleEdition(text(formData, "id"));
   if (!edition) return fail("Yıl bulunamadı.");
   await db.event.update({ where: { id: edition.eventId }, data: { currentYear: edition.year } });
   revalidatePath("/", "layout");
@@ -942,16 +1052,28 @@ export async function makeCurrentYear(_: ActionState, formData: FormData) {
 }
 
 export async function updateEvent(_: ActionState, formData: FormData) {
-  await requireAdmin();
+  const viewer = await requireAdmin();
   const id = objectId.safeParse(text(formData, "id"));
-  if (!id.success) return fail("Etkinlik bulunamadı.");
+  const event = id.success ? await db.event.findUnique({ where: { id: id.data } }) : null;
+  const years = event ? await db.edition.findMany({ where: { eventId: event.id } }) : [];
+  if (!event || !canManageEvent(viewer, event, years)) return fail("Etkinlik bulunamadı.");
   const parsed = z
     .object({ name: z.string().min(2, "Etkinlik adı gerekli.").max(60), prefix: prefixSchema, order: z.coerce.number().int().min(0).max(999) })
     .safeParse({ name: text(formData, "name"), prefix: text(formData, "prefix").toUpperCase(), order: text(formData, "order") || "0" });
   if (!parsed.success) return fail(firstError(parsed.error));
+  // Moving to another box: one the admin may use too.
+  const boxId = text(formData, "departmentId") || event.departmentId;
+  const box = boxId && objectId.safeParse(boxId).success ? await db.department.findUnique({ where: { id: boxId } }) : null;
+  if (!box || (box.id !== event.departmentId && !canCreateIn(viewer, box))) return fail("Bir bölüm seçin.");
   await db.event.update({
-    where: { id: id.data },
-    data: { name: parsed.data.name, certificatePrefix: parsed.data.prefix, order: parsed.data.order, surveyOnly: formData.get("surveyOnly") === "on" },
+    where: { id: event.id },
+    data: {
+      name: parsed.data.name,
+      certificatePrefix: parsed.data.prefix,
+      order: parsed.data.order,
+      surveyOnly: formData.get("surveyOnly") === "on" || box.kind === "COURSES",
+      departmentId: box.id,
+    },
   });
   revalidatePath("/", "layout");
   return ok("Etkinlik bilgileri kaydedildi.");
@@ -963,11 +1085,12 @@ const BUILT_IN_EVENTS = ["confdsa", "dsatalks"];
 // An event with all its years, questions, sessions and responses. An event with responses needs
 // its short name typed in, since its certificates stop verifying.
 export async function deleteEvent(_: ActionState, formData: FormData) {
-  await requireAdmin();
+  const viewer = await requireAdmin();
   const id = objectId.safeParse(text(formData, "id"));
-  if (!id.success) return fail("Etkinlik bulunamadı.");
-  const event = await db.event.findUnique({ where: { id: id.data } });
-  if (!event) return fail("Etkinlik bulunamadı.");
+  const event = id.success ? await db.event.findUnique({ where: { id: id.data } }) : null;
+  const years = event ? await db.edition.findMany({ where: { eventId: event.id } }) : [];
+  if (!event || !canManageEvent(viewer, event, years)) return fail("Etkinlik bulunamadı.");
+  if (!canDeleteEvent(viewer, event, years)) return fail("Bu etkinliğin göremediğiniz yılları var; silmek için bir süper admine başvurun.");
   if (BUILT_IN_EVENTS.includes(event.slug)) return fail(`${event.name} sitenin kendi etkinliği; silinemez.`);
   const editionIds = (await db.edition.findMany({ where: { eventId: event.id }, select: { id: true } })).map((e) => e.id);
   const responses = await db.response.count({ where: { editionId: { in: editionIds } } });
@@ -991,8 +1114,7 @@ export async function deleteEvent(_: ActionState, formData: FormData) {
 
 // Only an empty year/survey can go: no responses, and not the sole remaining edition of the current year.
 export async function deleteEdition(_: ActionState, formData: FormData) {
-  await requireAdmin();
-  const edition = await getEdition(text(formData, "id"));
+  const edition = await visibleEdition(text(formData, "id"));
   if (!edition) return fail("Kayıt bulunamadı.");
   const sameYearCount = await db.edition.count({ where: { eventId: edition.eventId, year: edition.year } });
   if (edition.year === edition.event.currentYear && sameYearCount <= 1) {

@@ -22,6 +22,20 @@ enum QuestionType {
   CHOICE // pick any number of options, optionally plus a free-text "other"
 }
 
+// SUPERADMIN sees and manages everything; ADMIN only the boxes (departments) given to them.
+enum Role {
+  SUPERADMIN
+  ADMIN
+}
+
+// What a box holds: events (CONFDSA, DSATalks…), the course surveys of a department, or the
+// sample surveys every admin may copy (only superadmins change them).
+enum DepartmentKind {
+  EVENTS
+  COURSES
+  SAMPLES
+}
+
 enum Template {
   CONFERENCE // the CONFDSA site: the home page and its pages
   EVENT // the one-page event template (DSATalks)
@@ -78,12 +92,22 @@ model LoginCode {
 }
 
 model User {
-  id           String   @id @default(auto()) @map("_id") @db.ObjectId
-  name         String
-  email        String   @unique
-  passwordHash String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  name          String
+  email         String   @unique
+  passwordHash  String
+  role          Role? // unset counts as ADMIN; admins from before roles were made SUPERADMIN (bootstrap.ts)
+  departmentIds String[] @db.ObjectId // the boxes an ADMIN sees (src/lib/access.ts)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// A box (bölüm) of events or course surveys. Admins see only the events of their boxes.
+model Department {
+  id        String         @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  kind      DepartmentKind
+  createdAt DateTime       @default(now())
 }
 
 // A series that comes back every year: CONFDSA (the home page) or an event such as DSATalks
@@ -100,6 +124,7 @@ model Event {
   // Only its survey is used (e.g. a course survey): not listed on /etkinlikler, no public page;
   // the survey stays at /etkinlikler/<slug>/anket. Unset: a normal event.
   surveyOnly        Boolean?
+  departmentId      String?  @db.ObjectId // its box; unset: only superadmins see it
   createdAt         DateTime @default(now())
 }
 
@@ -114,6 +139,10 @@ model Edition {
   // Unset on the primary edition of a year (uses /etkinlikler/<slug>/anket).
   label           String?
   surveySlug      String?
+  // Who of its box sees this year (superadmins always do): everyone except accessUserIds, or
+  // with accessSelected only accessUserIds.
+  accessSelected  Boolean?
+  accessUserIds   String[]   @db.ObjectId
   content         Json? // texts, details, speakers, committees saved in the panel (over the code defaults)
   // Survey
   isOpen          Boolean    @default(false)
@@ -227,4 +256,3 @@ model Response {
   @@index([sessionId])
   @@index([emailStatus])
 }
-

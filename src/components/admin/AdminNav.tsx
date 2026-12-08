@@ -10,6 +10,7 @@ import {
   CalendarRange,
   ExternalLink,
   FilePenLine,
+  FolderTree,
   Globe,
   LayoutDashboard,
   ListChecks,
@@ -45,6 +46,7 @@ const groups = [
       { href: "/admin/events", label: "Etkinlikler ve Yıllar", icon: CalendarRange },
       { href: "/admin/courses", label: "Ders Karşılaştırma", icon: BarChart3 },
       { href: "/admin/users", label: "Yöneticiler", icon: Users },
+      { href: "/admin/departments", label: "Bölümler", icon: FolderTree },
     ],
   },
 ];
@@ -57,8 +59,16 @@ export type CurrentEdition = EditionChoice & { siteHref: string | null; surveyHr
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 type User = { name: string; email: string };
-// hasCourses: whether any survey-only event exists (the course comparison needs one).
-type Props = { user: User; editions: EditionChoice[]; current: CurrentEdition; hasCourses: boolean };
+// hasCourses: whether the admin sees a course (the course comparison needs one). surveysOnly: the
+// admin sees course surveys only (the "Anket Yönetim Paneli"). superadmin: may manage the boxes.
+type Props = {
+  user: User;
+  editions: EditionChoice[];
+  current: CurrentEdition;
+  hasCourses: boolean;
+  surveysOnly: boolean;
+  superadmin: boolean;
+};
 
 // Navy sidebar, fixed on large screens. On phones and tablets a top bar with a menu button
 // opens the same sidebar as a drawer from the left.
@@ -75,7 +85,7 @@ export default function AdminNav(props: Props) {
     <>
       <header className="sticky top-0 z-40 flex items-center justify-between gap-4 bg-ink px-4 py-3 text-white shadow-lg shadow-ink/20 sm:px-6 lg:hidden">
         <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-brand" />
-        <Brand />
+        <Brand surveysOnly={props.surveysOnly} />
         <button
           ref={menuButton}
           type="button"
@@ -154,11 +164,19 @@ function Drawer({ onClose, ...props }: Props & { onClose: () => void }) {
   );
 }
 
-function Brand() {
+function Brand({ surveysOnly }: { surveysOnly: boolean }) {
   return (
     <Link href="/admin" className="relative block">
       <span className="text-2xl font-black tracking-[-0.04em]">
-        CONF<span className="text-brand">DSA</span>
+        {surveysOnly ? (
+          <>
+            ANK<span className="text-brand">ET</span>
+          </>
+        ) : (
+          <>
+            CONF<span className="text-brand">DSA</span>
+          </>
+        )}
       </span>
       <span className="mt-0.5 block text-[0.65rem] font-bold uppercase tracking-[0.3em] text-white/50">
         Yönetim Paneli
@@ -167,17 +185,20 @@ function Brand() {
   );
 }
 
-function SidebarContent({ user, editions, current, hasCourses, onNavigate }: Props & { onNavigate?: () => void }) {
+function SidebarContent({ user, editions, current, hasCourses, surveysOnly, superadmin, onNavigate }: Props & { onNavigate?: () => void }) {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));
+  const shown = (href: string) =>
+    (href !== "/admin/courses" || hasCourses) && (href !== "/admin/departments" || superadmin);
+  const labelOf = (href: string, label: string) => (href === "/admin/events" && surveysOnly ? "Ders Anketleri" : label);
 
   return (
     <>
       <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-brand" />
 
       <div className="space-y-5 px-6 py-7">
-        <Brand />
-        <EditionPicker editions={editions} current={current} />
+        <Brand surveysOnly={surveysOnly} />
+        <EditionPicker editions={editions} current={current} label={surveysOnly ? "Anket" : "Etkinlik ve yıl"} />
       </div>
 
       <nav aria-label="Yönetim" className="flex-1 space-y-6 overflow-y-auto px-3">
@@ -185,7 +206,7 @@ function SidebarContent({ user, editions, current, hasCourses, onNavigate }: Pro
           <div key={group.title}>
             <p className="mb-2 px-3 text-[0.65rem] font-bold uppercase tracking-[0.25em] text-white/40">{group.title}</p>
             <ul className="space-y-1">
-              {group.items.filter(({ href }) => hasCourses || href !== "/admin/courses").map(({ href, label, icon: Icon }) => {
+              {group.items.filter(({ href }) => shown(href)).map(({ href, label, icon: Icon }) => {
                 const active = isActive(href);
                 return (
                   <li key={href}>
@@ -198,7 +219,7 @@ function SidebarContent({ user, editions, current, hasCourses, onNavigate }: Pro
                       }`}
                     >
                       <NavIcon icon={Icon} active={active} />
-                      {label}
+                      {labelOf(href, label)}
                     </Link>
                   </li>
                 );
@@ -242,14 +263,14 @@ function SidebarContent({ user, editions, current, hasCourses, onNavigate }: Pro
 }
 
 // Which event year the "Seçili yıl" pages work on; the choice is kept in a cookie.
-function EditionPicker({ editions, current }: { editions: EditionChoice[]; current: CurrentEdition }) {
+function EditionPicker({ editions, current, label }: { editions: EditionChoice[]; current: CurrentEdition; label: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
     <div>
-      <p className="mb-1.5 text-[0.65rem] font-bold uppercase tracking-[0.25em] text-white/40">Etkinlik ve yıl</p>
+      <p className="mb-1.5 text-[0.65rem] font-bold uppercase tracking-[0.25em] text-white/40">{label}</p>
       <Select
-        label="Etkinlik ve yıl"
+        label={label}
         value={current.id}
         options={editions.map(({ id, label, group }) => ({ value: id, label, group }))}
         loading={pending}

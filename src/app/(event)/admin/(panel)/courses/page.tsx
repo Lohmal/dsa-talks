@@ -2,7 +2,7 @@ import Link from "next/link";
 import { BarChart3 } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
-import { listEvents } from "@/lib/editions";
+import { listDepartments, visibleEvents } from "@/lib/editions";
 import { getQuestions } from "@/lib/survey";
 import { overallAverage, ratingStats, type QuestionStat } from "@/lib/stats";
 import { AverageChart, DistributionChart } from "@/components/admin/Charts";
@@ -19,7 +19,9 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
   await requireAdmin();
   const raw = (await searchParams).year;
   const chosen = typeof raw === "string" && /^\d{4}$/.test(raw) ? Number(raw) : null;
-  const events = (await listEvents()).filter((event) => event.surveyOnly);
+  // The courses this admin sees; samples are templates, not courses.
+  const samples = (await listDepartments()).find((box) => box.kind === "SAMPLES")?.id;
+  const events = (await visibleEvents()).filter((event) => event.surveyOnly && event.departmentId !== samples);
   const years = [...new Set(events.flatMap((event) => event.editions.map((edition) => edition.year)))].sort((a, b) => b - a);
 
   const courses = (

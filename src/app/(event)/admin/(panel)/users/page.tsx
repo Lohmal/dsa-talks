@@ -3,25 +3,89 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { DEFAULT_ADMIN } from "@/lib/bootstrap";
 import { formatDateTime } from "@/lib/time";
+import { canManageUser, isSuper, roleOf } from "@/lib/access";
+import { listDepartments } from "@/lib/editions";
 import { Badge, Card, Field, PageHeader, inputClass } from "@/components/admin/ui";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import { createUser, deleteUser, updateUser } from "@/app/(event)/admin/actions";
 
 export const metadata = { title: "Yöneticiler" };
 
+// Superadmins see and manage everyone; an admin sees themselves and the admins whose boxes all
+// lie within their own (src/lib/access.ts canManageUser).
 export default async function UsersPage() {
   const me = await requireAdmin();
-  const users = await db.user.findMany({
-    orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, email: true, createdAt: true },
-  });
-  const onlyOne = users.length <= 1;
+  const [everyone, departments] = await Promise.all([
+    db.user.findMany({
+      orderBy: { createdAt: "asc" },
+      select: { id: true, name: true, email: true, createdAt: true, role: true, departmentIds: true },
+    }),
+    listDepartments(),
+  ]);
+  const users = everyone.filter((user) => user.id === me.id || canManageUser(me, user));
+  const superadmins = everyone.filter((user) => roleOf(user) === "SUPERADMIN").length;
+  // The boxes this admin may hand out: their own, or every box but the samples for superadmins.
+  const givable = departments.filter((box) => box.kind !== "SAMPLES" && (isSuper(me) || me.departmentIds.includes(box.id)));
+  const boxName = (id: string) => departments.find((box) => box.id === id)?.name;
+
+  const rights = (user?: (typeof users)[number]) => (
+    <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr]">
+      {isSuper(me) && (
+        <fieldset className="space-y-2">
+          <legend className="mb-2 text-sm font-bold text-ink">Yetki</legend>
+          {[
+            { value: "ADMIN", label: "Admin", hint: "Yalnızca seçilen bölümler" },
+            { value: "SUPERADMIN", label: "Süper admin", hint: "Her şeyi görür ve yönetir" },
+          ].map((option) => (
+            <label key={option.value} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
+              <input
+                type="radio"
+                name="role"
+                value={option.value}
+                defaultChecked={(user ? roleOf(user) : "ADMIN") === option.value}
+                className="size-4 accent-brand"
+              />
+              <span>
+                {option.label} <span className="block text-xs font-medium text-muted">{option.hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <fieldset className="min-w-0">
+        <legend className="mb-2 text-sm font-bold text-ink">Bölümler {isSuper(me) && <span className="font-medium text-muted">(süper adminde gerekmez)</span>}</legend>
+        {givable.length === 0 ? (
+          <p className="text-sm text-muted">Henüz bölüm yok; Bölümler sayfasından ekleyin.</p>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {givable.map((box) => (
+              <label key={box.id} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
+                <input
+                  type="checkbox"
+                  name="departmentIds"
+                  value={box.id}
+                  defaultChecked={user?.departmentIds.includes(box.id)}
+                  className="size-4 accent-brand"
+                />
+                {box.name}
+                <span className="ml-auto text-xs font-medium text-muted">{box.kind === "EVENTS" ? "Etkinlikler" : "Ders anketleri"}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
+    </div>
+  );
 
   return (
     <>
       <PageHeader
         title="Yöneticiler"
-        description="Yönetim paneline giriş yapabilen kişiler. Her yönetici diğerlerini ekleyebilir, düzenleyebilir ve kaldırabilir."
+        description={
+          isSuper(me)
+            ? "Yönetim paneline giriş yapabilen kişiler. Süper adminler her şeyi görür; adminler yalnızca verilen bölümleri."
+            : "Siz ve bölümlerinizdeki adminler. Yalnızca kendi bölümlerinizi verebilirsiniz."
+        }
       />
 
       {users.some((u) => u.email === DEFAULT_ADMIN.email) && (
@@ -49,7 +113,13 @@ export default async function UsersPage() {
                     <p className="flex items-center gap-2 font-bold text-ink">
                       {user.name}
                       {user.id === me.id && <Badge tone="navy">Siz</Badge>}
+                      {roleOf(user) === "SUPERADMIN" && <Badge tone="green">Süper admin</Badge>}
                     </p>
+                    {roleOf(user) === "ADMIN" && (
+                      <p className="text-xs font-semibold text-muted">
+                        {user.departmentIds.map(boxName).filter(Boolean).join(" · ") || "Bölüm yok"}
+                      </p>
+                    )}
                     <p className="wrap-break-word text-sm text-muted">
                       {user.email} · eklendi {formatDateTime(user.createdAt)}
                     </p>
@@ -67,7 +137,7 @@ export default async function UsersPage() {
                     }
                   >
                     <Trash2 className="size-4" />
-                    {onlyOne ? "Son yönetici" : "Kaldır"}
+                    {roleOf(user) === "SUPERADMIN" && superadmins <= 1 ? "Son süper admin" : "Kaldır"}
                   </SubmitButton>
                 </ActionForm>
               </div>
@@ -88,6 +158,7 @@ export default async function UsersPage() {
                       <input name="password" type="password" autoComplete="new-password" className={inputClass} />
                     </Field>
                   </div>
+                  {user.id !== me.id && rights(user)}
                   <SubmitButton tone="navy" className="mt-4">
                     Kaydet
                   </SubmitButton>
@@ -98,24 +169,27 @@ export default async function UsersPage() {
         </ul>
       </Card>
 
-      <Card title="Yönetici ekle" actions={<UserPlus className="size-5 text-brand" />}>
-        <ActionForm action={createUser}>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Ad soyad">
-              <input name="name" required className={inputClass} />
-            </Field>
-            <Field label="E-posta">
-              <input name="email" type="email" required className={inputClass} />
-            </Field>
-            <Field label="Şifre" hint="En az 8 karakter.">
-              <input name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
-            </Field>
-          </div>
-          <SubmitButton className="mt-4">
-            <UserPlus className="size-4" /> Yöneticiyi ekle
-          </SubmitButton>
-        </ActionForm>
-      </Card>
+      {(isSuper(me) || givable.length > 0) && (
+        <Card title="Yönetici ekle" actions={<UserPlus className="size-5 text-brand" />}>
+          <ActionForm action={createUser}>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Ad soyad">
+                <input name="name" required className={inputClass} />
+              </Field>
+              <Field label="E-posta">
+                <input name="email" type="email" required className={inputClass} />
+              </Field>
+              <Field label="Şifre" hint="En az 8 karakter.">
+                <input name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
+              </Field>
+            </div>
+            {rights()}
+            <SubmitButton className="mt-4">
+              <UserPlus className="size-4" /> Yöneticiyi ekle
+            </SubmitButton>
+          </ActionForm>
+        </Card>
+      )}
     </>
   );
 }

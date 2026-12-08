@@ -112,9 +112,31 @@ export function firstAdmin() {
 async function createFirstAdmin() {
   const admin = firstAdmin();
   const passwordHash = await bcrypt.hash(admin.password, 10);
-  await db.user.create({ data: { name: admin.name, email: admin.email, passwordHash } }).catch((error) => {
+  await db.user.create({ data: { name: admin.name, email: admin.email, passwordHash, role: "SUPERADMIN" } }).catch((error) => {
     if (!isDuplicate(error)) throw error; // another instance created it first
   });
+}
+
+// The boxes every installation has: the site's events, and the sample surveys every admin may
+// copy. Course surveys from before boxes belong to the DSA department.
+export const BOXES = { events: "Etkinlikler", samples: "Örnek Anketler", legacyCourses: "Veri Bilimi ve Analitiği (DSA)" };
+
+async function setUpBoxes() {
+  // Admins from before roles saw everything and keep doing so. Every user created since has a
+  // role (createUser, createFirstAdmin), so this only ever touches those.
+  await db.user.updateMany({ where: { role: { isSet: false } }, data: { role: "SUPERADMIN" } });
+
+  const box = async (kind: "EVENTS" | "COURSES" | "SAMPLES", name: string) =>
+    (await db.department.findFirst({ where: { kind, ...(kind === "COURSES" && { name }) } })) ??
+    (await db.department.create({ data: { kind, name } }));
+  const events = await box("EVENTS", BOXES.events);
+  await box("SAMPLES", BOXES.samples);
+
+  const loose = await db.event.findMany({ where: { OR: [{ departmentId: null }, { departmentId: { isSet: false } }] } });
+  for (const event of loose) {
+    const target = event.surveyOnly ? await box("COURSES", BOXES.legacyCourses) : events;
+    await db.event.update({ where: { id: event.id }, data: { departmentId: target.id } });
+  }
 }
 
 async function legacySettings() {
@@ -172,6 +194,8 @@ async function run() {
     if (isDsatalks) await adoptOrphans(edition.id);
     if ((await db.question.count({ where: { editionId: edition.id } })) === 0) await seedQuestions(edition.id);
   }
+
+  await setUpBoxes();
 
   // Old /images/... and /files/... addresses saved in the years' content change to the new ones.
   const updated = await updateSeedPaths({

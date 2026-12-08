@@ -1,12 +1,14 @@
 import Link from "next/link";
-import { CalendarPlus, ChevronDown, ExternalLink, Pencil, Star, Trash2 } from "lucide-react";
-import { requireAdmin } from "@/lib/admin";
+import { CalendarPlus, ChevronDown, ExternalLink, Pencil, Star, Trash2, Users } from "lucide-react";
 import { db } from "@/lib/db";
-import { editionLabel, editionPath, listEvents, surveyPath } from "@/lib/editions";
+import { canDeleteEvent, isSuper } from "@/lib/access";
+import { editionLabel, editionPath, surveyPath } from "@/lib/editions";
+import { copyOptionsOf, eventForms, newEventCopyOptions } from "@/lib/adminEvents";
 import { Badge, Card, Field, PageHeader, inputClass } from "@/components/admin/ui";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import Select, { type SelectOption } from "@/components/admin/Select";
-import NewEventForm, { type CopySourceOption } from "@/components/admin/NewEventForm";
+import NewEventForm from "@/components/admin/NewEventForm";
+import AccessFields from "@/components/admin/AccessFields";
 import {
   createEdition,
   createEvent,
@@ -14,75 +16,36 @@ import {
   deleteEvent,
   makeCurrentYear,
   renameEdition,
+  setEditionAccess,
   updateEvent,
 } from "@/app/(event)/admin/actions";
 
 export const metadata = { title: "Etkinlikler ve Yıllar" };
 
-// Every event (CONFDSA and the events under /etkinlikler) with its years: open a new year
-// (or, for survey-only courses, additional surveys in the same year), choose the current year,
+// The events and years the admin sees, under their boxes: open a new year (or, for survey-only
+// courses, more surveys in the same year), choose the current year, say who sees each year,
 // edit the event, add a new event.
 export default async function EventsPage() {
-  await requireAdmin();
-  const [events, counts] = await Promise.all([
-    listEvents(),
-    db.response.groupBy({ by: ["editionId"], _count: { _all: true } }),
-  ]);
+  const forms = await eventForms();
+  const { viewer, visible: events, all, boxes, members, samples } = forms;
+  const counts = await db.response.groupBy({ by: ["editionId"], _count: { _all: true } });
   const responsesOf = (id: string) => counts.find((c) => c.editionId === id)?._count._all ?? 0;
   const nextYear = new Date().getFullYear() + 1;
-  const courses = events.filter((event) => event.surveyOnly);
+  const surveysOnly = !events.some((event) => !event.surveyOnly);
+  const peopleOf = (event: (typeof events)[number]) => members[event.departmentId ?? ""] ?? [];
+  const boxChoices = (event: (typeof events)[number]) =>
+    boxes.filter((box) => box.id === event.departmentId || forms.creatable.some((c) => c.id === box.id));
 
-  // Build copy options for one event (whole multi-survey years + individual editions).
-  const optionsOfEvent = (
-    event: (typeof events)[number],
-    group: string,
-    includeWholeYears: boolean,
-  ): CopySourceOption[] => {
-    const out: CopySourceOption[] = [];
-    const years = [...new Set(event.editions.map((e) => e.year))];
-    for (const year of years) {
-      const inYear = event.editions.filter((e) => e.year === year);
-      if (includeWholeYears && inYear.length > 1) {
-        out.push({
-          value: `year:${event.id}:${year}`,
-          label: `${event.name} ${year} · tüm anketler (${inYear.length} anket)`,
-          hint: inYear.map((e) => e.label || "Ana anket").join(", "),
-          group,
-          surveyOnly: event.surveyOnly === true,
-          multiSurvey: true,
-        });
-      }
-      for (const edition of inYear) {
-        out.push({
-          value: edition.id,
-          label: editionLabel({ ...edition, event }),
-          group,
-          surveyOnly: event.surveyOnly === true,
-        });
-      }
-    }
-    return out;
-  };
-
-  // Copy choices for "Yeni etkinlik" (all EVENT-template courses and events).
-  const newEventCopyOptions: CopySourceOption[] = [
-    { value: "", label: "Kopyalama (varsayılan metin ve sorularla başla)" },
-    ...events
-      .filter((e) => e.template === "EVENT" && e.surveyOnly)
-      .flatMap((e) => optionsOfEvent(e, "Ders anketleri", true)),
-    ...events
-      .filter((e) => e.template === "EVENT" && !e.surveyOnly)
-      .flatMap((e) => optionsOfEvent(e, "Etkinlikler", false)),
-  ];
-
-  // Copy choices for "Yeni yıl aç / Yeni anket ekle" inside a specific event card:
-  // own editions first, then other same-template events/courses.
+  // Copy choices inside an event card: its own years first, then the other events of the same
+  // template it may copy from (samples included), under their boxes.
   const copyOptionsFor = (target: (typeof events)[number]): SelectOption[] => [
-    ...optionsOfEvent(target, "Bu etkinlik", target.surveyOnly === true),
-    ...events
+    ...copyOptionsOf(target, "Bu etkinlik", target.surveyOnly === true),
+    ...forms.sources
       .filter((other) => other.id !== target.id && other.template === target.template)
-      .sort((a, b) => Number(!!b.surveyOnly) - Number(!!a.surveyOnly))
-      .flatMap((other) => optionsOfEvent(other, "Diğer dersler ve etkinlikler", target.surveyOnly === true)),
+      .sort((a, b) => Number(b.departmentId === samples) - Number(a.departmentId === samples))
+      .flatMap((other) =>
+        copyOptionsOf(other, forms.boxName(other.departmentId), target.surveyOnly === true, other.departmentId === samples),
+      ),
   ];
 
   const eventCard = (event: (typeof events)[number]) => {
@@ -177,6 +140,19 @@ export default async function EventsPage() {
                     </ActionForm>
                   </details>
                 )}
+                <details className="mt-2">
+                  <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-bold text-muted hover:text-ink">
+                    <Users className="size-3" /> Kimler görebilir
+                    {edition.accessSelected ? " · yalnızca seçilenler" : edition.accessUserIds.length > 0 ? ` · ${edition.accessUserIds.length} kişi hariç` : ""}
+                  </summary>
+                  <ActionForm action={setEditionAccess} className="mt-2 space-y-3">
+                    <input type="hidden" name="id" value={edition.id} />
+                    <AccessFields people={peopleOf(event)} selected={edition.accessSelected === true} ids={edition.accessUserIds} />
+                    <SubmitButton tone="navy" size="sm">
+                      Kaydet
+                    </SubmitButton>
+                  </ActionForm>
+                </details>
               </li>
             );
           })}
@@ -231,6 +207,12 @@ export default async function EventsPage() {
                   </>
                 )}
               </div>
+              <AccessFields
+                people={peopleOf(event)}
+                selected={latest.accessSelected === true}
+                ids={latest.accessUserIds}
+                note={`Liste ${editionLabel({ ...latest, event })} kaydından alındı; değiştirebilirsiniz.`}
+              />
               <fieldset className="min-w-0 grid gap-2 sm:grid-cols-2">
                 <legend className="mb-2 text-sm font-bold text-ink">
                   {isCourse ? "Kopyalanacaklar (kopya yeni ankete aittir)" : "Kopyalanacaklar (kopya yeni yıla aittir)"}
@@ -288,11 +270,21 @@ export default async function EventsPage() {
                 Yalnızca anket (sitede görünmesin)
               </label>
             </div>
+            {boxChoices(event).length > 1 && (
+              <Field label="Bölüm" hint="Etkinliği başka bir bölüme taşır; o bölümün adminleri görür.">
+                <Select
+                  name="departmentId"
+                  label="Bölüm"
+                  defaultValue={event.departmentId ?? ""}
+                  options={boxChoices(event).map((box) => ({ value: box.id, label: box.name }))}
+                />
+              </Field>
+            )}
             <SubmitButton tone="navy">Kaydet</SubmitButton>
           </ActionForm>
         </details>
 
-        {!["confdsa", "dsatalks"].includes(event.slug) && (
+        {!["confdsa", "dsatalks"].includes(event.slug) && canDeleteEvent(viewer, event, all.find((e) => e.id === event.id)?.editions ?? []) && (
           <details className="mt-3 rounded-2xl ring-1 ring-red-200">
             <summary className="flex cursor-pointer select-none items-center gap-2 px-4 py-3 font-bold text-red-700">
               <Trash2 className="size-4" /> Etkinliği sil
@@ -319,51 +311,75 @@ export default async function EventsPage() {
     );
   };
 
+  // Events first, then course boxes, samples last; a heading per box once there is more than one.
+  const kindRank = { EVENTS: 0, COURSES: 1, SAMPLES: 2 } as const;
+  const groups = [...boxes]
+    .sort((a, b) => kindRank[a.kind] - kindRank[b.kind])
+    .map((box) => ({ id: box.id, name: box.name, events: events.filter((event) => event.departmentId === box.id) }))
+    .concat([{ id: "", name: "Bölümsüz", events: events.filter((event) => !boxes.some((box) => box.id === event.departmentId)) }])
+    .filter((group) => group.events.length > 0);
+
+  const courseList = (courses: typeof events) =>
+    courses.map((event) => {
+      const total = event.editions.reduce((sum, edition) => sum + responsesOf(edition.id), 0);
+      const openCount = event.editions.filter((e) => e.isOpen).length;
+      return (
+        <details key={event.id} className="group">
+          <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-3 rounded-2xl bg-white px-5 py-4 shadow-card ring-1 ring-ink/5 transition-shadow hover:shadow-lg group-open:mb-3 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0">
+              <span className="block truncate font-extrabold text-ink">{event.name}</span>
+              <span className="block text-sm text-muted">
+                {event.editions.length} anket · güncel {event.currentYear}
+                {openCount > 0 ? ` · ${openCount} açık` : ""} · {total} yanıt
+              </span>
+            </span>
+            <ChevronDown className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180" />
+          </summary>
+          {eventCard(event)}
+        </details>
+      );
+    });
+
   return (
     <>
       <PageHeader
-        title="Etkinlikler ve Yıllar"
-        description="Her etkinliğin her yılı ayrı tutulur: metinler, konuşmacılar, kurullar, anket, yanıtlar ve sertifikalar. Ders anketlerinde aynı yıl altında birden fazla bağımsız anket ve ayrı QR kod açılabilir."
+        title={surveysOnly ? "Ders Anketleri" : "Etkinlikler ve Yıllar"}
+        description={
+          surveysOnly
+            ? "Gördüğünüz ders anketleri. Aynı ders altında birden fazla bağımsız anket ve ayrı QR kod açılabilir."
+            : "Her etkinliğin her yılı ayrı tutulur: metinler, konuşmacılar, kurullar, anket, yanıtlar ve sertifikalar. Ders anketlerinde aynı yıl altında birden fazla bağımsız anket ve ayrı QR kod açılabilir."
+        }
       />
 
-      {events.filter((event) => !event.surveyOnly).map(eventCard)}
-
-      {courses.length > 0 && (
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-lg font-extrabold text-ink">Ders anketleri</h2>
-            <p className="text-sm text-muted">
-              Yalnızca anketi kullanılan etkinlikler; sitede görünmezler. Aynı ders altında birden fazla anket açmak veya düzenlemek için birine tıklayın.
-            </p>
-          </div>
-          {courses.map((event) => {
-            const total = event.editions.reduce((sum, edition) => sum + responsesOf(edition.id), 0);
-            const openCount = event.editions.filter((e) => e.isOpen).length;
-            return (
-              <details key={event.id} className="group">
-                <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-3 rounded-2xl bg-white px-5 py-4 shadow-card ring-1 ring-ink/5 transition-shadow hover:shadow-lg group-open:mb-3 [&::-webkit-details-marker]:hidden">
-                  <span className="min-w-0">
-                    <span className="block truncate font-extrabold text-ink">{event.name}</span>
-                    <span className="block text-sm text-muted">
-                      {event.editions.length} anket · güncel {event.currentYear}
-                      {openCount > 0 ? ` · ${openCount} açık` : ""} · {total} yanıt
-                    </span>
-                  </span>
-                  <ChevronDown className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180" />
-                </summary>
-                {eventCard(event)}
-              </details>
-            );
-          })}
+      {groups.map((group) => (
+        <section key={group.id} className="space-y-3">
+          {groups.length > 1 && (
+            <div>
+              <h2 className="text-lg font-extrabold text-ink">{group.name}</h2>
+              {group.id === samples && (
+                <p className="text-sm text-muted">Herkesin kopyalayabildiği örnek anketler; yalnızca süper adminler değiştirir.</p>
+              )}
+            </div>
+          )}
+          {group.events.filter((event) => !event.surveyOnly).map(eventCard)}
+          {courseList(group.events.filter((event) => event.surveyOnly))}
         </section>
-      )}
+      ))}
 
-      <Card
-        title="Yeni etkinlik"
-        description="Tek sayfalık etkinlik şablonuyla açılır (DSATalks gibi) ve /etkinlikler sayfasında listelenir. Ders anketi gibi yalnızca anketi kullanılacaksa “Yalnızca anket”i işaretleyin. Mevcut bir dersin veya etkinliğin tüm anketlerini tek seferde kopyalayarak da başlayabilirsiniz."
-      >
-        <NewEventForm action={createEvent} defaultYear={new Date().getFullYear()} copyOptions={newEventCopyOptions} />
-      </Card>
+      {forms.creatable.length > 0 && (
+        <Card
+          title={surveysOnly && !isSuper(viewer) ? "Yeni ders anketi" : "Yeni etkinlik"}
+          description="Tek sayfalık etkinlik şablonuyla açılır (DSATalks gibi) ve /etkinlikler sayfasında listelenir. Ders anketi gibi yalnızca anketi kullanılacaksa “Yalnızca anket”i işaretleyin. Örnek anketlerden veya mevcut bir dersin tüm anketlerini tek seferde kopyalayarak da başlayabilirsiniz."
+        >
+          <NewEventForm
+            action={createEvent}
+            defaultYear={new Date().getFullYear()}
+            copyOptions={newEventCopyOptions(forms)}
+            boxes={forms.creatable}
+            members={members}
+          />
+        </Card>
+      )}
     </>
   );
 }

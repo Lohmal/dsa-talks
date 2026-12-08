@@ -1,36 +1,45 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/admin";
-import { adminEdition, editionLabel, editionPath, listEvents, surveyPath } from "@/lib/editions";
+import { isSuper } from "@/lib/access";
+import { adminEdition, editionLabel, editionPath, listDepartments, surveyPath, visibleEvents } from "@/lib/editions";
 import AdminNav from "@/components/admin/AdminNav";
 
-export const metadata: Metadata = {
-  title: { default: "Yönetim | CONFDSA", template: "%s | CONFDSA Yönetim" },
-  robots: { index: false, follow: false },
-};
+// An admin who sees course surveys only works in the "Anket Yönetim Paneli".
+const surveysOnly = async () => !(await visibleEvents()).some((event) => !event.surveyOnly);
+
+export async function generateMetadata(): Promise<Metadata> {
+  const name = (await surveysOnly()) ? "Anket Yönetim" : "CONFDSA Yönetim";
+  return { title: { default: name, template: `%s | ${name}` }, robots: { index: false, follow: false } };
+}
 
 export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
   const user = await requireAdmin();
-  const [edition, events] = await Promise.all([adminEdition(), listEvents()]);
-  // Events first, then the survey-only ones (courses), each under its heading in the chooser.
-  // Headings only when there is a survey-only event at all.
-  const grouped = events.some((event) => event.surveyOnly);
-  const group = (event: (typeof events)[number]) => (!grouped ? undefined : event.surveyOnly ? "Ders anketleri" : "Etkinlikler");
-  const editions = [...events]
-    .sort((a, b) => Number(!!a.surveyOnly) - Number(!!b.surveyOnly))
-    .flatMap((event) =>
-      event.editions.map((e) => ({
-        id: e.id,
-        label: `${editionLabel({ ...e, event })}${e.year === event.currentYear ? " (güncel)" : ""}`,
-        group: group(event),
-      })),
-    );
+  const [edition, events, boxes] = await Promise.all([adminEdition(), visibleEvents(), listDepartments()]);
+  // In the chooser each event sits under its box (events first, samples last), with headings
+  // as soon as there is more than one box.
+  const rank = (id?: string | null) => {
+    const box = boxes.find((b) => b.id === id);
+    return box ? (box.kind === "EVENTS" ? 0 : box.kind === "COURSES" ? 1 : 2) * 1000 + boxes.indexOf(box) : 3000;
+  };
+  const sorted = [...events].sort((a, b) => rank(a.departmentId) - rank(b.departmentId));
+  const grouped = new Set(sorted.map((event) => event.departmentId)).size > 1;
+  const editions = sorted.flatMap((event) =>
+    event.editions.map((e) => ({
+      id: e.id,
+      label: `${editionLabel({ ...e, event })}${e.year === event.currentYear ? " (güncel)" : ""}`,
+      group: grouped ? (boxes.find((b) => b.id === event.departmentId)?.name ?? "Bölümsüz") : undefined,
+    })),
+  );
+  const samples = boxes.find((box) => box.kind === "SAMPLES")?.id;
 
   return (
     <div className="min-h-svh bg-surface lg:grid lg:grid-cols-[17rem_1fr]">
       <AdminNav
         user={user}
         editions={editions}
-        hasCourses={grouped}
+        hasCourses={events.some((event) => event.surveyOnly && event.departmentId !== samples)}
+        surveysOnly={await surveysOnly()}
+        superadmin={isSuper(user)}
         current={{
           id: edition.id,
           label: editionLabel(edition),

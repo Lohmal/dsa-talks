@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { certificateIssuable, certificatesOn } from "@/lib/editions";
+import { certificateIssuable, certificatesOn, visibleEdition } from "@/lib/editions";
 import { requireAdmin } from "@/lib/admin";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Mail, Trash2 } from "lucide-react";
@@ -25,8 +25,9 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
   await requireAdmin();
   const { id } = await params;
   const response = /^[a-f0-9]{24}$/.test(id) ? await db.response.findUnique({ where: { id } }) : null;
-  if (!response) notFound();
-  const edition = await db.edition.findUnique({ where: { id: response.editionId } });
+  // Only answers to a year this admin sees.
+  const edition = response && (await visibleEdition(response.editionId));
+  if (!response || !edition) notFound();
   const certificates = !!edition && certificatesOn(edition);
 
   const avg = responseAverage(response);

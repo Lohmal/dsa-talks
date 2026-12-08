@@ -1,0 +1,79 @@
+import "server-only";
+import { db } from "./db";
+import { requireAdmin } from "./admin";
+import { canCreateIn, roleOf } from "./access";
+import { editionLabel, listDepartments, listEvents, visibleEvents } from "./editions";
+import type { CopySourceOption } from "@/components/admin/NewEventForm";
+
+type EventWithYears = Awaited<ReturnType<typeof listEvents>>[number];
+
+// What the event forms of the panel need (Etkinlikler ve Yıllar, the start page): the events the
+// admin sees, the boxes they may open something in, the admins of each box for "Kimler görebilir",
+// and what they may copy from (the years they see and every sample).
+export async function eventForms() {
+  const viewer = await requireAdmin();
+  const [visible, all, boxes, users] = await Promise.all([
+    visibleEvents(),
+    listEvents(),
+    listDepartments(),
+    db.user.findMany({ select: { id: true, name: true, role: true, departmentIds: true }, orderBy: { name: "asc" } }),
+  ]);
+  const samples = boxes.find((box) => box.kind === "SAMPLES")?.id;
+  const sources = [...visible, ...all.filter((event) => event.departmentId === samples && !visible.some((v) => v.id === event.id))];
+  const members = Object.fromEntries(
+    boxes.map((box) => [
+      box.id,
+      users
+        .filter((user) => roleOf(user) === "ADMIN" && user.departmentIds.includes(box.id) && user.id !== viewer.id)
+        .map(({ id, name }) => ({ id, name })),
+    ]),
+  );
+  const boxName = (id?: string | null) => boxes.find((box) => box.id === id)?.name ?? "Bölümsüz";
+  return {
+    viewer,
+    visible,
+    all,
+    boxes,
+    samples,
+    creatable: boxes.filter((box) => canCreateIn(viewer, box)),
+    sources,
+    members,
+    boxName,
+  };
+}
+
+// Copy choices of one event: its single surveys, and for courses also whole multi-survey years.
+// Samples are templates: copying one never makes the new event survey-only by itself.
+export function copyOptionsOf(event: EventWithYears, group: string, includeWholeYears: boolean, sample = false): CopySourceOption[] {
+  const out: CopySourceOption[] = [];
+  for (const year of [...new Set(event.editions.map((e) => e.year))]) {
+    const inYear = event.editions.filter((e) => e.year === year);
+    if (includeWholeYears && inYear.length > 1) {
+      out.push({
+        value: `year:${event.id}:${year}`,
+        label: `${event.name} ${year} · tüm anketler (${inYear.length} anket)`,
+        hint: inYear.map((e) => e.label || "Ana anket").join(", "),
+        group,
+        surveyOnly: !sample && event.surveyOnly === true,
+        multiSurvey: true,
+      });
+    }
+    for (const edition of inYear) {
+      out.push({ value: edition.id, label: editionLabel({ ...edition, event }), group, surveyOnly: !sample && event.surveyOnly === true });
+    }
+  }
+  return out;
+}
+
+// The choices of "Yeni etkinlik": samples first, then every event the admin sees, under its box.
+export function newEventCopyOptions(forms: Awaited<ReturnType<typeof eventForms>>): CopySourceOption[] {
+  const rank = (event: EventWithYears) =>
+    event.departmentId === forms.samples ? -1 : forms.boxes.findIndex((box) => box.id === event.departmentId);
+  const sampleFirst = [...forms.sources].filter((event) => event.template === "EVENT").sort((a, b) => rank(a) - rank(b));
+  return [
+    { value: "", label: "Kopyalama (varsayılan metin ve sorularla başla)" },
+    ...sampleFirst.flatMap((event) =>
+      copyOptionsOf(event, forms.boxName(event.departmentId), event.surveyOnly === true, event.departmentId === forms.samples),
+    ),
+  ];
+}
