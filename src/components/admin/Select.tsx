@@ -4,7 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Loader2, Search, X } from "lucide-react";
 
 // group: a heading shown above the first option of each group (options of a group come together).
-export type SelectOption = { value: string; label: string; hint?: string; group?: string };
+// dim: shown faded (e.g. a box a superadmin chose not to see), still choosable.
+export type SelectOption = { value: string; label: string; hint?: string; group?: string; dim?: boolean };
 
 const foldTr = (text: string) => text.toLocaleLowerCase("tr");
 
@@ -251,7 +252,7 @@ export default function Select({
                     onClick={() => choose(index)}
                     className={`flex cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2 text-sm ${
                       index === active ? "bg-surface" : ""
-                    } ${isSelected ? "font-bold text-ink" : "text-ink/85"}`}
+                    } ${isSelected ? "font-bold text-ink" : "text-ink/85"} ${option.dim ? "opacity-45" : ""}`}
                   >
                     <Check className={`mt-0.5 size-4 shrink-0 text-brand ${isSelected ? "" : "invisible"}`} />
                     <span className="min-w-0">

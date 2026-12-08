@@ -7,7 +7,8 @@ import { Field, inputClass } from "./ui";
 import Select, { type SelectOption } from "./Select";
 import AccessFields, { type Person } from "./AccessFields";
 
-export type BoxChoice = { id: string; name: string; kind: "EVENTS" | "COURSES" | "SAMPLES" };
+// dimmed: a box the superadmin chose not to see (access.ts shownTo).
+export type BoxChoice = { id: string; name: string; kind: "EVENTS" | "COURSES" | "SAMPLES"; dimmed?: boolean };
 
 export type CopySourceOption = SelectOption & {
   surveyOnly?: boolean;
@@ -33,7 +34,7 @@ export default function NewEventForm({
   const [copyFrom, setCopyFrom] = useState("");
   const [surveyOnly, setSurveyOnly] = useState(false);
   const [copyParticipants, setCopyParticipants] = useState(true);
-  const [boxId, setBoxId] = useState(boxes[0]?.id ?? "");
+  const [boxId, setBoxId] = useState((boxes.find((b) => !b.dimmed) ?? boxes[0])?.id ?? "");
 
   const box = boxes.find((b) => b.id === boxId);
   const selected = copyOptions.find((o) => o.value === copyFrom);
@@ -55,8 +56,25 @@ export default function NewEventForm({
             name="departmentId"
             label="Bölüm"
             value={boxId}
-            onChange={setBoxId}
-            options={boxes.map((b) => ({ value: b.id, label: b.name, hint: b.kind === "EVENTS" ? "Etkinlikler" : b.kind === "SAMPLES" ? "Örnekler" : "Ders anketleri" }))}
+            onChange={(id) => {
+              // Asked on choosing, not on saving: what is made there stays out of their lists.
+              const chosen = boxes.find((b) => b.id === id);
+              if (
+                chosen?.dimmed &&
+                !window.confirm(
+                  `“${chosen.name}” bölümünü görmek istemediğinizi seçmiştiniz; burada oluşturulan etkinlik listelerinizde görünmez. Yine de bu bölüm seçilsin mi?`,
+                )
+              ) {
+                return;
+              }
+              setBoxId(id);
+            }}
+            options={boxes.map((b) => ({
+              value: b.id,
+              label: b.name,
+              hint: b.kind === "EVENTS" ? "Etkinlikler" : b.kind === "SAMPLES" ? "Örnekler" : "Ders anketleri",
+              dim: b.dimmed,
+            }))}
           />
         </Field>
       ) : (

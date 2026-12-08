@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "./db";
 import { requireAdmin } from "./admin";
-import { canCreateIn, roleOf } from "./access";
+import { canCreateIn, roleOf, shownTo } from "./access";
 import { editionLabel, listDepartments, listEvents, visibleEvents } from "./editions";
 import type { CopySourceOption } from "@/components/admin/NewEventForm";
 
@@ -36,7 +36,9 @@ export async function eventForms() {
     boxes,
     samples,
     // Samples are added on their own page (/admin/samples), not as events.
-    creatable: boxes.filter((box) => box.kind !== "SAMPLES" && canCreateIn(viewer, box)),
+    creatable: boxes
+      .filter((box) => box.kind !== "SAMPLES" && canCreateIn(viewer, box))
+      .map((box) => ({ ...box, dimmed: !shownTo(viewer, { departmentId: box.id }) })),
     sources,
     members,
     boxName,
