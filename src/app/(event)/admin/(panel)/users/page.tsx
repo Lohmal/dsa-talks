@@ -22,6 +22,8 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
   const me = await requireAdmin();
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim() : "";
+  // The Bölümler page links here to give a box to a new admin.
+  const box = typeof params.box === "string" ? params.box : undefined;
   const [everyone, departments] = await Promise.all([
     db.user.findMany({
       orderBy: { createdAt: "asc" },
@@ -54,7 +56,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
       role={user ? roleOf(user) : "ADMIN"}
       adminBoxes={givable}
       allBoxes={departments}
-      picked={user?.departmentIds ?? []}
+      picked={user?.departmentIds ?? (box && givable.some((b) => b.id === box) ? [box] : [])}
       seenBoxesLabel={
         user && roleOf(user) === "SUPERADMIN" ? (user.id === me.id ? "Görmek istediğim bölümler" : "Görmek istediği bölümler") : undefined
       }
@@ -80,7 +82,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
       )}
 
       {(isSuper(me) || givable.length > 0) && (
-        <details className="group">
+        <details className="group" open={Boolean(box)}>
           <summary className={`${buttonClass()} cursor-pointer list-none group-open:mb-4 [&::-webkit-details-marker]:hidden`}>
             <UserPlus className="size-4" /> Yönetici ekle
           </summary>

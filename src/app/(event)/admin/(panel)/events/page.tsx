@@ -25,8 +25,8 @@ export const metadata = { title: "Etkinlikler ve Yıllar" };
 // The events and years the admin sees, under their boxes: open a new year (or, for survey-only
 // courses, more surveys in the same year), choose the current year, say who sees each year,
 // edit the event, add a new event.
-export default async function EventsPage() {
-  const forms = await eventForms();
+export default async function EventsPage({ searchParams }: PageProps<"/admin/events">) {
+  const [forms, params] = await Promise.all([eventForms(), searchParams]);
   const { viewer, visible: events, all, boxes, members, samples } = forms;
   const counts = await db.response.groupBy({ by: ["editionId"], _count: { _all: true } });
   const responsesOf = (id: string) => counts.find((c) => c.editionId === id)?._count._all ?? 0;
@@ -368,18 +368,22 @@ export default async function EventsPage() {
       ))}
 
       {forms.creatable.length > 0 && (
-        <Card
-          title={surveysOnly && !isSuper(viewer) ? "Yeni ders anketi" : "Yeni etkinlik"}
-          description="Tek sayfalık etkinlik şablonuyla açılır (DSATalks gibi) ve /etkinlikler sayfasında listelenir. Ders anketi gibi yalnızca anketi kullanılacaksa “Yalnızca anket”i işaretleyin. Örnek anketlerden veya mevcut bir dersin tüm anketlerini tek seferde kopyalayarak da başlayabilirsiniz."
-        >
-          <NewEventForm
-            action={createEvent}
-            defaultYear={new Date().getFullYear()}
-            copyOptions={newEventCopyOptions(forms)}
-            boxes={forms.creatable}
-            members={members}
-          />
-        </Card>
+        <div id="yeni" className="scroll-mt-6">
+          <Card
+            title={surveysOnly && !isSuper(viewer) ? "Yeni ders anketi" : "Yeni etkinlik"}
+            description="Tek sayfalık etkinlik şablonuyla açılır (DSATalks gibi) ve /etkinlikler sayfasında listelenir. Ders anketi gibi yalnızca anketi kullanılacaksa “Yalnızca anket”i işaretleyin. Örnek anketlerden veya mevcut bir dersin tüm anketlerini tek seferde kopyalayarak da başlayabilirsiniz."
+          >
+            <NewEventForm
+              action={createEvent}
+              defaultYear={new Date().getFullYear()}
+              copyOptions={newEventCopyOptions(forms)}
+              boxes={forms.creatable}
+              members={members}
+              // The Bölümler page links here with the box to open something in.
+              defaultBox={typeof params.box === "string" ? params.box : undefined}
+            />
+          </Card>
+        </div>
       )}
     </>
   );

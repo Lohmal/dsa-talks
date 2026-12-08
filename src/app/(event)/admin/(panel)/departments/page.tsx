@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
-import { FolderPlus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { FolderPlus, Plus, Trash2, UserPlus } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { isSuper, roleOf } from "@/lib/access";
 import { listDepartments, listEvents } from "@/lib/editions";
-import { Badge, Card, Field, PageHeader, inputClass } from "@/components/admin/ui";
+import { Badge, Card, Field, PageHeader, buttonClass, inputClass } from "@/components/admin/ui";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import { createDepartment, deleteDepartment, renameDepartment } from "@/app/(event)/admin/actions";
 
@@ -46,6 +47,19 @@ export default async function DepartmentsPage() {
                   </span>
                 </div>
                 {inside.length > 0 && <p className="text-sm text-muted">{inside.map((event) => event.name).join(" · ")}</p>}
+                {box.kind !== "SAMPLES" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {inside.length === 0 && (
+                      <span className="text-sm text-muted">Henüz {box.kind === "EVENTS" ? "etkinlik" : "ders"} yok.</span>
+                    )}
+                    <Link href={`/admin/events?box=${box.id}#yeni`} className={buttonClass("outline", "sm")}>
+                      <Plus className="size-4" /> {box.kind === "EVENTS" ? "Etkinlik ekle" : "Ders ekle"}
+                    </Link>
+                    <Link href={`/admin/users?box=${box.id}`} className={buttonClass("outline", "sm")}>
+                      <UserPlus className="size-4" /> {holders === 0 ? "Admin ata" : "Admin ekle"}
+                    </Link>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-end gap-2">
                   <ActionForm action={renameDepartment} className="flex flex-wrap items-end gap-2">
                     <input type="hidden" name="id" value={box.id} />

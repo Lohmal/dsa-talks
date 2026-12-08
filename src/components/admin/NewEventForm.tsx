@@ -31,14 +31,16 @@ export default function NewEventForm({
   copyOptions,
   boxes,
   members,
+  defaultBox,
 }: {
   action: FormAction;
   defaultYear: number;
   copyOptions: CopySourceOption[];
   boxes: BoxChoice[];
   members: Record<string, Person[]>;
+  defaultBox?: string;
 }) {
-  const firstBox = boxes.find((b) => !b.dimmed) ?? boxes[0];
+  const firstBox = boxes.find((b) => b.id === defaultBox) ?? boxes.find((b) => !b.dimmed) ?? boxes[0];
   const sampleFor = (kind?: BoxChoice["kind"]) =>
     copyOptions.find((o) => o.defaultFor === (kind === "EVENTS" ? "EVENTS" : "COURSES"))?.value ?? "";
   const [copyFrom, setCopyFrom] = useState(() => sampleFor(firstBox?.kind));
