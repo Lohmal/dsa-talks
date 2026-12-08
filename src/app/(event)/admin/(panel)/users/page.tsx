@@ -7,6 +7,7 @@ import { canManageUser, isSuper, roleOf } from "@/lib/access";
 import { listDepartments } from "@/lib/editions";
 import { Badge, Card, Field, PageHeader, inputClass } from "@/components/admin/ui";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
+import RightsFields from "@/components/admin/RightsFields";
 import { createUser, deleteUser, updateUser } from "@/app/(event)/admin/actions";
 
 export const metadata = { title: "Yöneticiler" };
@@ -30,65 +31,18 @@ export default async function UsersPage() {
 
   // For an admin the boxes they may see; for a superadmin the boxes their lists show (they still
   // manage everything). A superadmin chooses theirs here too, but never changes their own role.
-  const rights = (user?: (typeof users)[number]) => {
-    const superTarget = user !== undefined && roleOf(user) === "SUPERADMIN";
-    const boxes = superTarget ? departments : givable;
-    return (
-      <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr]">
-        {isSuper(me) && user?.id !== me.id && (
-          <fieldset className="space-y-2">
-            <legend className="mb-2 text-sm font-bold text-ink">Yetki</legend>
-            {[
-              { value: "ADMIN", label: "Admin", hint: "Yalnızca seçilen bölümler" },
-              { value: "SUPERADMIN", label: "Süper admin", hint: "Her şeyi görür ve yönetir" },
-            ].map((option) => (
-              <label key={option.value} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
-                <input
-                  type="radio"
-                  name="role"
-                  value={option.value}
-                  defaultChecked={(user ? roleOf(user) : "ADMIN") === option.value}
-                  className="size-4 accent-brand"
-                />
-                <span>
-                  {option.label} <span className="block text-xs font-medium text-muted">{option.hint}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-        )}
-        <fieldset className="min-w-0">
-          <legend className="mb-2 text-sm font-bold text-ink">
-            {superTarget ? (user.id === me.id ? "Görmek istediğim bölümler" : "Görmek istediği bölümler") : "Bölümler"}
-          </legend>
-          {superTarget && (
-            <p className="mb-2 text-xs text-muted">
-              Seçilmeyen bölümler menüde ve listelerde görünmez; yetki değişmez. Hiçbiri seçilmezse hepsi görünür.
-            </p>
-          )}
-          {boxes.length === 0 ? (
-            <p className="text-sm text-muted">Henüz bölüm yok; Bölümler sayfasından ekleyin.</p>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {boxes.map((box) => (
-                <label key={box.id} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
-                  <input
-                    type="checkbox"
-                    name="departmentIds"
-                    value={box.id}
-                    defaultChecked={user?.departmentIds.includes(box.id)}
-                    className="size-4 accent-brand"
-                  />
-                  {box.name}
-                  <span className="ml-auto text-xs font-medium text-muted">{box.kind === "EVENTS" ? "Etkinlikler" : box.kind === "SAMPLES" ? "Örnekler" : "Ders anketleri"}</span>
-                </label>
-              ))}
-            </div>
-          )}
-        </fieldset>
-      </div>
-    );
-  };
+  const rights = (user?: (typeof users)[number]) => (
+    <RightsFields
+      showRole={isSuper(me) && user?.id !== me.id}
+      role={user ? roleOf(user) : "ADMIN"}
+      adminBoxes={givable}
+      allBoxes={departments}
+      picked={user?.departmentIds ?? []}
+      seenBoxesLabel={
+        user && roleOf(user) === "SUPERADMIN" ? (user.id === me.id ? "Görmek istediğim bölümler" : "Görmek istediği bölümler") : undefined
+      }
+    />
+  );
 
   return (
     <>

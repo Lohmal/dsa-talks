@@ -42,7 +42,7 @@ export default async function QuestionsPage() {
     <>
       <PageHeader
         title={`Anket Soruları · ${editionLabel(edition)}`}
-        description="Etkinlik Memnuniyet Anketi’ndeki sorular. Değişiklikler anket sayfasına hemen yansır; verilmiş yanıtlar soru metniyle birlikte saklandığı için bozulmaz."
+        description={`${edition.event.surveyOnly ? "Bu anketin" : "Etkinlik Memnuniyet Anketi’nin"} soruları. Değişiklikler anket sayfasına hemen yansır; verilmiş yanıtlar soru metniyle birlikte saklandığı için bozulmaz.`}
       />
 
       <Card padded={false}>
