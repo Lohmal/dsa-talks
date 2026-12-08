@@ -14,7 +14,7 @@ import { seedQuestions } from "@/lib/bootstrap";
 import { eventDefaults } from "@/content/event";
 import { fromIstanbul } from "@/lib/time";
 import { queueCertificateMail, releaseHeldCertificates, requeueFailedMails } from "@/lib/mailQueue";
-import { wouldCreateCycle } from "@/lib/conditions";
+import { normalizeCondition, remapCondition, wouldCreateCycle, type QuestionConditionData } from "@/lib/conditions";
 import type { ActionState } from "@/components/admin/forms";
 
 // Every action re-checks the admin session first; the forms live in src/app/(event)/admin/(panel).
@@ -309,28 +309,28 @@ export async function updateQuestion(_: ActionState, formData: FormData) {
   const edition = await adminEdition();
   const result = await readQuestion(formData, edition.id, id.data);
   if (!result.data) return fail(result.error!);
-  await db.question.updateMany({ where: { id: id.data, editionId: edition.id }, data: result.data });
 
-  // Keep dependent questions consistent if this question's type or options changed.
-  const all = await db.question.findMany({ where: { editionId: edition.id }, select: { id: true, showIf: true } });
-  const validOptions = new Set(result.data.options.map((o) => o.tr));
-  for (const dep of all) {
-    if (dep.showIf?.questionId !== id.data) continue;
-    let nextShowIf: typeof dep.showIf | null = dep.showIf;
-    if (result.data.type === "TEXT") {
-      nextShowIf = null;
-    } else if (result.data.type === "RATING") {
-      nextShowIf = dep.showIf.ratings.length ? { ...dep.showIf, choices: [], other: false } : null;
-    } else {
-      const choices = dep.showIf.choices.filter((c) => validOptions.has(c));
-      const other = result.data.allowOther && dep.showIf.other === true;
-      nextShowIf = choices.length || other ? { questionId: id.data, ratings: [], choices, other } : null;
-    }
-    if (JSON.stringify(nextShowIf) !== JSON.stringify(dep.showIf)) {
-      await db.question.update({ where: { id: dep.id }, data: { showIf: nextShowIf } });
-    }
+  // Questions shown only after an answer to this one: their conditions follow renamed options.
+  // A change that would leave one without a condition (it would then show to everyone) is refused.
+  const all = await db.question.findMany({ where: { editionId: edition.id }, orderBy: { order: "asc" } });
+  const before = all.find((q) => q.id === id.data);
+  if (!before) return fail("Soru bulunamadı.");
+  const moved: { id: string; showIf: QuestionConditionData }[] = [];
+  const broken: number[] = [];
+  all.forEach((dep, index) => {
+    const condition = dep.showIf?.questionId === id.data ? normalizeCondition(dep.showIf) : null;
+    if (!condition) return;
+    const next = remapCondition(condition, before, result.data);
+    if (!next) broken.push(index + 1);
+    else if (JSON.stringify(next) !== JSON.stringify(condition)) moved.push({ id: dep.id, showIf: next });
+  });
+  if (broken.length) {
+    return fail(`Bu değişiklik ${broken.join(", ")}. sorunun koşulunu bozuyor; önce o sorunun koşulunu değiştirin veya kaldırın.`);
   }
-
+  await db.$transaction([
+    db.question.updateMany({ where: { id: id.data, editionId: edition.id }, data: result.data }),
+    ...moved.map((dep) => db.question.update({ where: { id: dep.id }, data: { showIf: dep.showIf } })),
+  ]);
   return ok("Soru güncellendi.");
 }
 
@@ -340,14 +340,13 @@ export async function deleteQuestion(_: ActionState, formData: FormData) {
   if (!id.success) return fail("Soru bulunamadı.");
   // Answers already given keep the question text, so results stay readable.
   const edition = await adminEdition();
-  await db.question.deleteMany({ where: { id: id.data, editionId: edition.id } });
-  // Detach any questions that depended on the deleted question so no broken conditions stay behind.
-  const remaining = await db.question.findMany({ where: { editionId: edition.id }, select: { id: true, showIf: true } });
-  for (const q of remaining) {
-    if (q.showIf?.questionId === id.data) {
-      await db.question.update({ where: { id: q.id }, data: { showIf: null } });
-    }
+  // Questions shown only after an answer to this one would otherwise show to everyone.
+  const all = await db.question.findMany({ where: { editionId: edition.id }, orderBy: { order: "asc" }, select: { showIf: true } });
+  const dependents = all.flatMap((q, index) => (q.showIf?.questionId === id.data ? [index + 1] : []));
+  if (dependents.length) {
+    return fail(`${dependents.join(", ")}. soru bu soruya bağlı; önce o sorunun koşulunu kaldırın veya değiştirin.`);
   }
+  await db.question.deleteMany({ where: { id: id.data, editionId: edition.id } });
   return ok("Soru silindi.");
 }
 
@@ -559,6 +558,16 @@ async function resolveCopySources(raw: string): Promise<EditionWithEvent[]> {
   return single ? [single] : [];
 }
 
+// Removes years made by a copy that failed half-way, with their questions and sessions.
+async function dropEditions(ids: string[]) {
+  if (!ids.length) return;
+  await db.$transaction([
+    db.question.deleteMany({ where: { editionId: { in: ids } } }),
+    db.surveySession.deleteMany({ where: { editionId: { in: ids } } }),
+    db.edition.deleteMany({ where: { id: { in: ids } } }),
+  ]);
+}
+
 async function copyQuestions(sourceEditionId: string, targetEditionId: string) {
   const questions = await db.question.findMany({ where: { editionId: sourceEditionId }, orderBy: { order: "asc" } });
   // Copy questions first so we know each new ID, then remap conditional showIf references.
@@ -665,12 +674,13 @@ async function cloneOneEdition({
     },
   });
 
-  if (copy.questions) {
-    await copyQuestions(source.id, edition.id);
-  } else {
-    await seedQuestions(edition.id);
+  try {
+    if (copy.questions) await copyQuestions(source.id, edition.id);
+    else await seedQuestions(edition.id);
+  } catch (error) {
+    await dropEditions([edition.id]);
+    throw error;
   }
-
   return edition;
 }
 
@@ -707,85 +717,91 @@ export async function createEvent(_: ActionState, formData: FormData) {
   const event = await db.event.create({
     data: { slug, name, template: "EVENT", certificatePrefix: prefix, currentYear: year, order: (last?.order ?? 0) + 1, surveyOnly },
   });
-
-  if (sources.length > 0) {
-    const copy: CopyFlags = {
-      texts: formData.get("copyTexts") === "on",
-      questions: formData.get("copyQuestions") === "on",
-      survey: formData.get("copySurvey") === "on",
-      speakers: false,
-      committees: !surveyOnly && formData.get("copyCommittees") === "on",
-    };
-    const isWholeYear = copyFrom.startsWith("year:");
-    const created = [];
-    for (const src of sources) {
-      const edition = await cloneOneEdition({
-        source: src,
-        targetEvent: event,
-        year,
-        label: src.label,
-        surveySlug: isWholeYear ? src.surveySlug : null,
-        copy,
-        participantOverride: participants ? participants.data : null,
-      });
-      created.push(edition);
+  // A copy that fails half-way leaves no half-made event behind.
+  try {
+    if (sources.length > 0) {
+      const copy: CopyFlags = {
+        texts: formData.get("copyTexts") === "on",
+        questions: formData.get("copyQuestions") === "on",
+        survey: formData.get("copySurvey") === "on",
+        speakers: false,
+        committees: !surveyOnly && formData.get("copyCommittees") === "on",
+      };
+      const isWholeYear = copyFrom.startsWith("year:");
+      const created = [];
+      for (const src of sources) {
+        const edition = await cloneOneEdition({
+          source: src,
+          targetEvent: event,
+          year,
+          label: src.label,
+          surveySlug: isWholeYear ? src.surveySlug : null,
+          copy,
+          participantOverride: participants ? participants.data : null,
+        });
+        created.push(edition);
+      }
+      await chooseEdition(created[0].id);
+      revalidatePath("/", "layout");
+      return ok(
+        created.length > 1
+          ? `${name} ${year} (${created.length} anket) kopyalanarak oluşturuldu ve panelde seçildi.`
+          : `${editionLabel({ ...created[0], event })} kopyalanarak oluşturuldu ve panelde seçildi.`,
+      );
     }
-    await chooseEdition(created[0].id);
-    revalidatePath("/", "layout");
-    return ok(
-      created.length > 1
-        ? `${name} ${year} (${created.length} anket) kopyalanarak oluşturuldu ve panelde seçildi.`
-        : `${editionLabel({ ...created[0], event })} kopyalanarak oluşturuldu ve panelde seçildi.`,
-    );
-  }
 
-  // Starts from the texts of the event template with its own name and no speakers yet.
-  const content = eventDefaults();
-  const messages = content.messages as Record<string, Record<string, unknown>>;
-  messages.meta = { ...messages.meta, name: { tr: name, en: name } };
-  // A survey-only event is usually a course: its survey reads as a course evaluation.
-  if (surveyOnly) {
-    const survey = messages.survey as Record<string, unknown> & { noCertificate: Record<string, unknown> };
-    messages.survey = {
-      ...survey,
-      title: { tr: "DERS DEĞERLENDİRME ANKETİ", en: "COURSE EVALUATION SURVEY" },
-      intro: {
-        tr: "Dersi değerlendirin; katılım sertifikanız hemen hazırlansın ve e-posta adresinize gönderilsin.",
-        en: "Evaluate the course; your certificate of participation is prepared at once and sent to your e-mail address.",
-      },
-      noCertificate: {
-        ...survey.noCertificate,
+    // Starts from the texts of the event template with its own name and no speakers yet.
+    const content = eventDefaults();
+    const messages = content.messages as Record<string, Record<string, unknown>>;
+    messages.meta = { ...messages.meta, name: { tr: name, en: name } };
+    // A survey-only event is usually a course: its survey reads as a course evaluation.
+    if (surveyOnly) {
+      const survey = messages.survey as Record<string, unknown> & { noCertificate: Record<string, unknown> };
+      messages.survey = {
+        ...survey,
+        title: { tr: "DERS DEĞERLENDİRME ANKETİ", en: "COURSE EVALUATION SURVEY" },
         intro: {
-          tr: "Görüşleriniz dersi geliştirmemize yardımcı olur. Anketi doldurduğunuz için şimdiden teşekkür ederiz.",
-          en: "Your feedback helps us improve the course. Thank you in advance for completing the survey.",
+          tr: "Dersi değerlendirin; katılım sertifikanız hemen hazırlansın ve e-posta adresinize gönderilsin.",
+          en: "Evaluate the course; your certificate of participation is prepared at once and sent to your e-mail address.",
         },
-        privacy: {
-          tr: "Bilgileriniz yalnızca dersin değerlendirilmesi için kullanılır.",
-          en: "Your details are used only to evaluate the course.",
+        noCertificate: {
+          ...survey.noCertificate,
+          intro: {
+            tr: "Görüşleriniz dersi geliştirmemize yardımcı olur. Anketi doldurduğunuz için şimdiden teşekkür ederiz.",
+            en: "Your feedback helps us improve the course. Thank you in advance for completing the survey.",
+          },
+          privacy: {
+            tr: "Bilgileriniz yalnızca dersin değerlendirilmesi için kullanılır.",
+            en: "Your details are used only to evaluate the course.",
+          },
         },
+      };
+    }
+    const edition = await db.edition.create({
+      data: {
+        eventId: event.id,
+        year,
+        content: JSON.parse(JSON.stringify({ ...content, messages, speakers: [] })),
+        // A course survey usually gives no certificate; it can be switched on in Anket Ayarları.
+        ...(surveyOnly && { certificates: false, showSpeaker: false, showDateTime: false, showVenue: false }),
+        ...(participants ? participants.data : {}),
+        eventName: name,
+        speakersText: "",
+        eventDateTr: "",
+        eventDateEn: "",
+        venueTr: "",
+        venueEn: "",
+        certificateDate: "",
       },
-    };
+    });
+    await seedQuestions(edition.id);
+    await chooseEdition(edition.id);
+    return ok(`${name} ${year} oluşturuldu ve panelde seçildi. Metinleri İçerik sayfasından düzenleyin.`);
+  } catch (error) {
+    await dropEditions((await db.edition.findMany({ where: { eventId: event.id }, select: { id: true } })).map((e) => e.id));
+    await db.event.delete({ where: { id: event.id } });
+    throw error;
   }
-  const edition = await db.edition.create({
-    data: {
-      eventId: event.id,
-      year,
-      content: JSON.parse(JSON.stringify({ ...content, messages, speakers: [] })),
-      // A course survey usually gives no certificate; it can be switched on in Anket Ayarları.
-      ...(surveyOnly && { certificates: false, showSpeaker: false, showDateTime: false, showVenue: false }),
-      ...(participants ? participants.data : {}),
-      eventName: name,
-      speakersText: "",
-      eventDateTr: "",
-      eventDateEn: "",
-      venueTr: "",
-      venueEn: "",
-      certificateDate: "",
-    },
-  });
-  await seedQuestions(edition.id);
-  await chooseEdition(edition.id);
-  return ok(`${name} ${year} oluşturuldu ve panelde seçildi. Metinleri İçerik sayfasından düzenleyin.`);
 }
 
 // A new year of an event, or (for survey-only events such as courses) an additional named survey
@@ -841,16 +857,21 @@ export async function createEdition(_: ActionState, formData: FormData) {
       );
     }
     const created = [];
-    for (const src of sources) {
-      const edition = await cloneOneEdition({
-        source: src,
-        targetEvent,
-        year: year.data,
-        label: isCourse ? src.label : null,
-        surveySlug: isCourse ? src.surveySlug : null,
-        copy: copyFlags,
-      });
-      created.push(edition);
+    try {
+      for (const src of sources) {
+        const edition = await cloneOneEdition({
+          source: src,
+          targetEvent,
+          year: year.data,
+          label: isCourse ? src.label : null,
+          surveySlug: isCourse ? src.surveySlug : null,
+          copy: copyFlags,
+        });
+        created.push(edition);
+      }
+    } catch (error) {
+      await dropEditions(created.map((e) => e.id));
+      throw error;
     }
     if (copy("makeCurrent")) await db.event.update({ where: { id: targetEvent.id }, data: { currentYear: year.data } });
     await chooseEdition(created[0].id);
@@ -903,6 +924,7 @@ export async function renameEdition(_: ActionState, formData: FormData) {
   await requireAdmin();
   const edition = await getEdition(text(formData, "id"));
   if (!edition) return fail("Anket bulunamadı.");
+  if (!edition.event.surveyOnly) return fail("Yalnızca ders anketlerine ad verilebilir.");
   const label = text(formData, "label").slice(0, 60) || null;
   await db.edition.update({ where: { id: edition.id }, data: { label } });
   revalidatePath("/", "layout");
@@ -975,6 +997,10 @@ export async function deleteEdition(_: ActionState, formData: FormData) {
   const sameYearCount = await db.edition.count({ where: { eventId: edition.eventId, year: edition.year } });
   if (edition.year === edition.event.currentYear && sameYearCount <= 1) {
     return fail("Güncel yılın son kaydı silinemez; önce başka bir yılı güncel yapın.");
+  }
+  // Its address (and printed QR codes) would otherwise open another survey of the year.
+  if (!edition.surveySlug && sameYearCount > 1) {
+    return fail("Yılın ana anketi, aynı yılın diğer anketleri silinmeden silinemez.");
   }
   if (await db.response.count({ where: { editionId: edition.id } })) return fail("Yanıtı olan bir anket silinemez.");
   await db.$transaction([

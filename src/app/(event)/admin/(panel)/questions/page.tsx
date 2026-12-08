@@ -64,7 +64,7 @@ export default async function QuestionsPage() {
                       ? "Tek seçim"
                       : "Çoklu seçim";
               const deleteConfirm = children
-                ? `Bu soruya bağlı ${children} koşullu soru var; silinirse o sorular her zaman görünür hâle gelir. Yine de silinsin mi? Önceki yanıtlar korunur.`
+                ? `Bu soruya bağlı ${children} koşullu soru var; bu soru ancak onların koşulu kaldırıldıktan sonra silinebilir.`
                 : "Soru silinsin mi? Önceki yanıtlar korunur.";
 
               return (
