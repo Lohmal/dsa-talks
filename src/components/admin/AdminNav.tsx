@@ -62,7 +62,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 
 type User = { name: string; email: string };
 // hasCourses: whether the admin sees a course (the course comparison needs one). surveysOnly: the
-// admin sees course surveys only (the "Anket Yönetim Paneli"). superadmin: may manage the boxes.
+// admin sees course surveys only. superadmin: may manage the boxes. brand: see Brand.
 type Props = {
   user: User;
   editions: EditionChoice[];
@@ -70,6 +70,7 @@ type Props = {
   hasCourses: boolean;
   surveysOnly: boolean;
   superadmin: boolean;
+  brand: string | null;
 };
 
 // Navy sidebar, fixed on large screens. On phones and tablets a top bar with a menu button
@@ -87,7 +88,7 @@ export default function AdminNav(props: Props) {
     <>
       <header className="sticky top-0 z-40 flex items-center justify-between gap-4 bg-ink px-4 py-3 text-white shadow-lg shadow-ink/20 sm:px-6 lg:hidden">
         <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-brand" />
-        <Brand surveysOnly={props.surveysOnly} />
+        <Brand brand={props.brand} />
         <button
           ref={menuButton}
           type="button"
@@ -166,28 +167,26 @@ function Drawer({ onClose, ...props }: Props & { onClose: () => void }) {
   );
 }
 
-function Brand({ surveysOnly }: { surveysOnly: boolean }) {
+// The name of the chosen year's event (CONFDSA, DSATalks, …), or for a course survey (brand null)
+// the "Ders Anketi Yönetim Paneli".
+const WORDMARKS: Record<string, [string, string]> = { CONFDSA: ["CONF", "DSA"], DSATalks: ["DSA", "Talks"] };
+
+function Brand({ brand }: { brand: string | null }) {
+  const [plain, accent] = brand === null ? ["ANK", "ET"] : (WORDMARKS[brand] ?? [brand, ""]);
   return (
-    <Link href="/admin" className="relative block">
-      <span className="text-2xl font-black tracking-[-0.04em]">
-        {surveysOnly ? (
-          <>
-            ANK<span className="text-brand">ET</span>
-          </>
-        ) : (
-          <>
-            CONF<span className="text-brand">DSA</span>
-          </>
-        )}
+    <Link href="/admin" className="relative block min-w-0">
+      <span className={`block truncate font-black tracking-[-0.04em] ${brand && brand.length > 12 ? "text-lg" : "text-2xl"}`}>
+        {plain}
+        <span className="text-brand">{accent}</span>
       </span>
       <span className="mt-0.5 block text-[0.65rem] font-bold uppercase tracking-[0.3em] text-white/50">
-        Yönetim Paneli
+        {brand === null ? "Ders Anketi Yönetim Paneli" : "Yönetim Paneli"}
       </span>
     </Link>
   );
 }
 
-function SidebarContent({ user, editions, current, hasCourses, surveysOnly, superadmin, onNavigate }: Props & { onNavigate?: () => void }) {
+function SidebarContent({ user, editions, current, hasCourses, surveysOnly, superadmin, brand, onNavigate }: Props & { onNavigate?: () => void }) {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));
   const shown = (href: string) =>
@@ -199,7 +198,7 @@ function SidebarContent({ user, editions, current, hasCourses, surveysOnly, supe
       <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-brand" />
 
       <div className="space-y-5 px-6 py-7">
-        <Brand surveysOnly={surveysOnly} />
+        <Brand brand={brand} />
         <EditionPicker editions={editions} current={current} label={surveysOnly ? "Anket" : "Etkinlik ve yıl"} />
       </div>
 

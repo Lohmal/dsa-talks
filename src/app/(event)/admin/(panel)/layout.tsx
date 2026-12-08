@@ -5,11 +5,13 @@ import { adminEdition, editionLabel, editionPath, listDepartments, surveyPath, v
 import AdminNav from "@/components/admin/AdminNav";
 import { ShownEditionProvider } from "@/components/admin/forms";
 
-// An admin who sees course surveys only works in the "Anket Yönetim Paneli".
 const surveysOnly = async () => !(await visibleEvents()).some((event) => !event.surveyOnly);
+// The panel is named after the chosen year: its event, or "Ders Anketi" for a course survey.
+const brandOf = (edition: { event: { name: string; surveyOnly: boolean | null } }) =>
+  edition.event.surveyOnly ? null : edition.event.name;
 
 export async function generateMetadata(): Promise<Metadata> {
-  const name = (await surveysOnly()) ? "Anket Yönetim" : "CONFDSA Yönetim";
+  const name = `${brandOf(await adminEdition()) ?? "Ders Anketi"} Yönetim`;
   return { title: { default: name, template: `%s | ${name}` }, robots: { index: false, follow: false } };
 }
 
@@ -41,6 +43,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
         hasCourses={events.some((event) => event.surveyOnly && event.departmentId !== samples)}
         surveysOnly={await surveysOnly()}
         superadmin={isSuper(user)}
+        brand={brandOf(edition)}
         current={{
           id: edition.id,
           label: editionLabel(edition),
