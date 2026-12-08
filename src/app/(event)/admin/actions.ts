@@ -232,16 +232,14 @@ const question = z.object({
   singleChoice: z.boolean(),
 });
 
-// Choice options are written one per line as "Türkçe | English" (English optional).
-function readOptions(raw: string) {
-  return raw
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [tr, en] = line.split("|").map((part) => part.trim());
-      return { tr, en: en || tr };
-    });
+// Choice options come as rows of Turkish and English boxes (English optional); empty rows drop out.
+function readOptions(formData: FormData) {
+  const en = formData.getAll("optionEn").map((v) => String(v).trim());
+  return formData
+    .getAll("optionTr")
+    .map((v, i) => ({ tr: String(v).trim(), en: en[i] ?? "" }))
+    .filter((o) => o.tr)
+    .map((o) => ({ tr: o.tr, en: o.en || o.tr }));
 }
 
 async function readQuestion(formData: FormData, editionId: string, currentId?: string) {
@@ -255,7 +253,8 @@ async function readQuestion(formData: FormData, editionId: string, currentId?: s
   });
   if (!parsed.success) return { error: firstError(parsed.error) };
   const choice = parsed.data.type === "CHOICE";
-  const options = choice ? readOptions(text(formData, "options")) : [];
+  const options = choice ? readOptions(formData) : [];
+  if (new Set(options.map((o) => o.tr)).size < options.length) return { error: "Aynı seçenek iki kez yazılmış." };
   if (choice && options.length < 2) return { error: "Seçenekli soruya en az iki seçenek yazın." };
 
   // Optional condition: show this question only when another RATING/CHOICE question got one of these answers.
@@ -369,6 +368,38 @@ export async function deleteQuestion(_: ActionState, formData: FormData) {
   }
   await db.question.deleteMany({ where: { id: id.data, editionId: edition.id } });
   return ok("Soru silindi.");
+}
+
+// A copy of the question right below it, so a similar one is written by changing a few words.
+export async function duplicateQuestion(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
+  const all = await db.question.findMany({ where: { editionId: edition.id }, orderBy: { order: "asc" } });
+  const index = all.findIndex((q) => q.id === text(formData, "id"));
+  if (index < 0) return fail("Soru bulunamadı.");
+  const { type, textTr, textEn, required, options, allowOther, singleChoice, showIf } = all[index];
+  await db.$transaction([
+    ...all.map((q, i) => db.question.update({ where: { id: q.id }, data: { order: i <= index ? i : i + 1 } })),
+    db.question.create({
+      data: { type, textTr, textEn, required, options, allowOther, singleChoice, showIf, editionId: edition.id, order: index + 1 },
+    }),
+  ]);
+  return ok(`Soru ${index + 2}. sıraya kopyalandı.`);
+}
+
+// Chosen questions of another survey (or a sample) added to the end of this one; a condition
+// stays only when the question it depends on comes along too.
+export async function importQuestions(_: ActionState, formData: FormData) {
+  const viewer = await requireAdmin();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
+  const [source] = await resolveCopySources(viewer, text(formData, "from"));
+  if (!source || source.id === edition.id) return fail("Kaynak anket bulunamadı.");
+  const ids = formData.getAll("questionIds").map(String);
+  if (!ids.length) return fail("En az bir soru seçin.");
+  const added = await copyQuestions(source.id, edition.id, ids);
+  return ok(`${added} soru eklendi.`);
 }
 
 export async function moveQuestion(_: ActionState, formData: FormData) {
@@ -679,15 +710,20 @@ async function dropEditions(ids: string[]) {
   ]);
 }
 
-async function copyQuestions(sourceEditionId: string, targetEditionId: string) {
-  const questions = await db.question.findMany({ where: { editionId: sourceEditionId }, orderBy: { order: "asc" } });
+// only: copy just these questions, after the ones the target already has. Returns how many.
+async function copyQuestions(sourceEditionId: string, targetEditionId: string, only?: string[]) {
+  const questions = (await db.question.findMany({ where: { editionId: sourceEditionId }, orderBy: { order: "asc" } })).filter(
+    (q) => !only || only.includes(q.id),
+  );
+  const last = await db.question.findFirst({ where: { editionId: targetEditionId }, orderBy: { order: "desc" }, select: { order: true } });
+  const start = (last?.order ?? -1) + 1;
   // Copy questions first so we know each new ID, then remap conditional showIf references.
   const idMap = new Map<string, string>();
-  for (const [order, q] of questions.entries()) {
+  for (const [index, q] of questions.entries()) {
     const created = await db.question.create({
       data: {
         editionId: targetEditionId,
-        order,
+        order: start + index,
         type: q.type,
         textTr: q.textTr,
         textEn: q.textEn,
@@ -710,6 +746,7 @@ async function copyQuestions(sourceEditionId: string, targetEditionId: string) {
       data: { showIf: { ...q.showIf, questionId: newParentId } },
     });
   }
+  return questions.length;
 }
 
 async function cloneOneEdition({

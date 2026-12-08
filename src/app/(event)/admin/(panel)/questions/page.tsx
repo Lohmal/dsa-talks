@@ -1,13 +1,22 @@
-import { ArrowDown, ArrowUp, CornerDownRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, CopyPlus, CornerDownRight, Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
 import { adminEdition, editionLabel } from "@/lib/editions";
 import type { Question } from "@prisma/client";
 import { getQuestions } from "@/lib/survey";
 import { conditionSummary, normalizeCondition } from "@/lib/conditions";
-import { Badge, Card, EmptyState, PageHeader } from "@/components/admin/ui";
+import { Badge, Card, EmptyState, PageHeader, buttonClass } from "@/components/admin/ui";
+import Select from "@/components/admin/Select";
+import { copyOptionsOf, eventForms } from "@/lib/adminEvents";
 import QuestionForm, { type EditableQuestion } from "@/components/admin/QuestionForm";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
-import { createQuestion, deleteQuestion, moveQuestion, updateQuestion } from "@/app/(event)/admin/actions";
+import {
+  createQuestion,
+  deleteQuestion,
+  duplicateQuestion,
+  importQuestions,
+  moveQuestion,
+  updateQuestion,
+} from "@/app/(event)/admin/actions";
 
 export const metadata = { title: "Sorular" };
 
@@ -25,10 +34,17 @@ const editable = (q: Question, number: number): EditableQuestion => ({
   showIf: normalizeCondition(q.showIf),
 });
 
-export default async function QuestionsPage() {
+export default async function QuestionsPage({ searchParams }: PageProps<"/admin/questions">) {
   await requireAdmin();
-  const edition = await adminEdition();
+  const [edition, forms, params] = await Promise.all([adminEdition(), eventForms(), searchParams]);
   const questions = await getQuestions(edition.id);
+  // "Başka anketten soru al": any survey the admin sees, or a sample; its questions once chosen.
+  const sources = forms.sources
+    .filter((event) => event.template === "EVENT")
+    .flatMap((event) => copyOptionsOf(event, forms.boxName(event.departmentId), false, event.departmentId === forms.samples))
+    .filter((option) => option.value !== edition.id);
+  const from = sources.find((option) => option.value === params.from)?.value;
+  const fromQuestions = from ? await getQuestions(from) : [];
   const editableQuestions = questions.map((q, index) => editable(q, index + 1));
   const byId = new Map(editableQuestions.map((q) => [q.id, q]));
 
@@ -45,10 +61,68 @@ export default async function QuestionsPage() {
         description={`${edition.event.surveyOnly ? "Bu anketin" : "Etkinlik Memnuniyet Anketi’nin"} soruları. Değişiklikler anket sayfasına hemen yansır; verilmiş yanıtlar soru metniyle birlikte saklandığı için bozulmaz.`}
       />
 
+      <div className="flex flex-wrap items-start gap-2">
+        <details className="group w-full" open={questions.length === 0 && !from}>
+          <summary className={`${buttonClass()} cursor-pointer list-none group-open:mb-4 [&::-webkit-details-marker]:hidden`}>
+            <Plus className="size-4" /> Yeni soru
+          </summary>
+          <Card title="Yeni soru">
+            <QuestionForm action={createQuestion} candidates={editableQuestions} submit="Soruyu ekle" />
+          </Card>
+        </details>
+        {sources.length > 0 && (
+          <details className="group w-full" open={Boolean(from)}>
+            <summary className={`${buttonClass("outline")} cursor-pointer list-none group-open:mb-4 [&::-webkit-details-marker]:hidden`}>
+              <Download className="size-4" /> Başka anketten soru al
+            </summary>
+            <Card title="Başka anketten soru al">
+              <form className="flex flex-wrap items-end gap-2">
+                <Select
+                  name="from"
+                  label="Kaynak anket"
+                  options={[{ value: "", label: "Anket seçin" }, ...sources]}
+                  defaultValue={from ?? ""}
+                  searchable
+                  searchPlaceholder="Anket veya ders ara…"
+                  className="min-w-0 flex-1"
+                />
+                <button type="submit" className={buttonClass("outline")}>
+                  Soruları göster
+                </button>
+              </form>
+              {from && (
+                <ActionForm action={importQuestions} className="mt-4">
+                  <input type="hidden" name="from" value={from} />
+                  {fromQuestions.length === 0 ? (
+                    <p className="text-sm text-muted">Bu ankette soru yok.</p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {fromQuestions.map((q, index) => (
+                        <li key={q.id}>
+                          <label className="flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2 text-sm hover:bg-surface">
+                            <input type="checkbox" name="questionIds" value={q.id} defaultChecked className="mt-0.5 size-4 shrink-0 accent-brand" />
+                            <span className="w-5 shrink-0 text-right font-bold tabular-nums text-muted">{index + 1}</span>
+                            <span className="min-w-0 font-semibold text-ink">{q.textTr}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="mt-3 text-xs text-muted">Seçilenler bu anketin sonuna eklenir. Koşullu bir soru, bağlı olduğu soruyla birlikte alınırsa koşulunu korur.</p>
+                  <SubmitButton className="mt-3">
+                    <Download className="size-4" /> Seçilenleri ekle
+                  </SubmitButton>
+                </ActionForm>
+              )}
+            </Card>
+          </details>
+        )}
+      </div>
+
       <Card padded={false}>
         {questions.length === 0 ? (
           <div className="p-6">
-            <EmptyState>Henüz soru yok. Aşağıdan ekleyin.</EmptyState>
+            <EmptyState>Henüz soru yok. Yukarıdan yeni soru yazın ya da başka bir anketten alın.</EmptyState>
           </div>
         ) : (
           <ol className="divide-y divide-line">
@@ -94,6 +168,13 @@ export default async function QuestionsPage() {
                     <div className="flex shrink-0 items-center gap-1">
                       <MoveButton id={question.id} direction="up" disabled={index === 0} />
                       <MoveButton id={question.id} direction="down" disabled={index === questions.length - 1} />
+                      <ActionForm action={duplicateQuestion}>
+                        <input type="hidden" name="id" value={question.id} />
+                        <SubmitButton tone="ghost" size="sm" className="size-8 p-0!">
+                          <CopyPlus className="size-4" />
+                          <span className="sr-only">Kopyala</span>
+                        </SubmitButton>
+                      </ActionForm>
                       <ActionForm action={deleteQuestion}>
                         <input type="hidden" name="id" value={question.id} />
                         <SubmitButton tone="ghost" size="sm" confirm={deleteConfirm}>
@@ -107,17 +188,20 @@ export default async function QuestionsPage() {
                     <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-sm font-bold text-brand hover:underline">
                       <Pencil className="size-3.5" /> Düzenle
                     </summary>
-                    <QuestionForm action={updateQuestion} question={question} candidates={editableQuestions} submit="Kaydet" />
+                    <QuestionForm
+                      // Drawn anew once saved, so the form shows the stored question.
+                      key={JSON.stringify(question)}
+                      action={updateQuestion}
+                      question={question}
+                      candidates={editableQuestions}
+                      submit="Kaydet"
+                    />
                   </details>
                 </li>
               );
             })}
           </ol>
         )}
-      </Card>
-
-      <Card title="Yeni soru ekle" actions={<Plus className="size-5 text-brand" />}>
-        <QuestionForm action={createQuestion} candidates={editableQuestions} submit="Soruyu ekle" />
       </Card>
     </>
   );
