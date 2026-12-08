@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { requireAdmin } from "@/lib/admin";
 import { isSuper } from "@/lib/access";
 import { adminEdition, editionLabel, editionPath, listDepartments, surveyPath, visibleEvents } from "@/lib/editions";
@@ -36,7 +37,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
   const samples = boxes.find((box) => box.kind === "SAMPLES")?.id;
 
   return (
-    <div className="min-h-svh bg-surface lg:grid lg:grid-cols-[17rem_1fr]">
+    <div className="min-h-svh bg-surface lg:grid lg:grid-cols-[auto_1fr]">
       <AdminNav
         user={user}
         editions={editions}
@@ -44,6 +45,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
         surveysOnly={await surveysOnly()}
         superadmin={isSuper(user)}
         brand={brandOf(edition)}
+        collapsed={(await cookies()).get("admin-nav")?.value === "closed"}
         current={{
           id: edition.id,
           label: editionLabel(edition),

@@ -18,6 +18,8 @@ import {
   Loader2,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   MessageSquareText,
   QrCode,
   Settings2,
@@ -71,12 +73,18 @@ type Props = {
   surveysOnly: boolean;
   superadmin: boolean;
   brand: string | null;
+  collapsed: boolean; // desktop sidebar folded to icons; kept in the admin-nav cookie
 };
 
 // Navy sidebar, fixed on large screens. On phones and tablets a top bar with a menu button
 // opens the same sidebar as a drawer from the left.
 export default function AdminNav(props: Props) {
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(props.collapsed);
+  const toggle = () => {
+    document.cookie = `admin-nav=${collapsed ? "open" : "closed"}; path=/admin; max-age=31536000; samesite=lax`;
+    setCollapsed(!collapsed);
+  };
   const menuButton = useRef<HTMLButtonElement>(null);
 
   const close = useCallback(() => {
@@ -102,12 +110,16 @@ export default function AdminNav(props: Props) {
         </button>
       </header>
 
-      <aside className="relative hidden bg-ink text-white lg:sticky lg:top-0 lg:flex lg:h-svh lg:flex-col">
-        <SidebarContent {...props} />
+      <aside
+        className={`relative hidden bg-ink text-white transition-[width] duration-200 lg:sticky lg:top-0 lg:flex lg:h-svh lg:flex-col ${
+          collapsed ? "lg:w-20" : "lg:w-68"
+        }`}
+      >
+        <SidebarContent {...props} collapsed={collapsed} onToggle={toggle} />
       </aside>
 
       <AnimatePresence>
-        {open && <Drawer key="drawer" {...props} onClose={close} />}
+        {open && <Drawer key="drawer" {...props} collapsed={false} onClose={close} />}
       </AnimatePresence>
     </>
   );
@@ -186,7 +198,19 @@ function Brand({ brand }: { brand: string | null }) {
   );
 }
 
-function SidebarContent({ user, editions, current, hasCourses, surveysOnly, superadmin, brand, onNavigate }: Props & { onNavigate?: () => void }) {
+// onToggle: only the desktop sidebar folds; the phone drawer always shows everything.
+function SidebarContent({
+  user,
+  editions,
+  current,
+  hasCourses,
+  surveysOnly,
+  superadmin,
+  brand,
+  collapsed,
+  onToggle,
+  onNavigate,
+}: Props & { onToggle?: () => void; onNavigate?: () => void }) {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));
   const shown = (href: string) =>
@@ -197,15 +221,35 @@ function SidebarContent({ user, editions, current, hasCourses, surveysOnly, supe
     <>
       <span aria-hidden className="absolute inset-y-0 left-0 w-1.5 bg-brand" />
 
-      <div className="space-y-5 px-6 py-7">
-        <Brand brand={brand} />
-        <EditionPicker editions={editions} current={current} label={surveysOnly ? "Anket" : "Etkinlik ve yıl"} />
+      <div className={`space-y-5 py-7 ${collapsed ? "px-3" : "px-6"}`}>
+        <div className={`flex items-start gap-2 ${collapsed ? "justify-center" : "justify-between"}`}>
+          {!collapsed && <Brand brand={brand} />}
+          {onToggle && (
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-label={collapsed ? "Menüyü aç" : "Menüyü daralt"}
+              title={collapsed ? "Menüyü aç" : "Menüyü daralt"}
+              className="grid size-9 shrink-0 place-items-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              {collapsed ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
+            </button>
+          )}
+        </div>
+        {!collapsed && <EditionPicker editions={editions} current={current} label={surveysOnly ? "Anket" : "Etkinlik ve yıl"} />}
       </div>
 
-      <nav aria-label="Yönetim" className="flex-1 space-y-6 overflow-y-auto px-3">
+      <nav
+        aria-label="Yönetim"
+        className="flex-1 space-y-6 overflow-y-auto px-3 [scrollbar-color:rgb(255_255_255/0.15)_transparent] [scrollbar-width:thin]"
+      >
         {groups.map((group) => (
           <div key={group.title}>
-            <p className="mb-2 px-3 text-[0.65rem] font-bold uppercase tracking-[0.25em] text-white/40">{group.title}</p>
+            {collapsed ? (
+              <hr className="mx-3 mb-2 border-white/10" />
+            ) : (
+              <p className="mb-2 px-3 text-[0.65rem] font-bold uppercase tracking-[0.25em] text-white/40">{group.title}</p>
+            )}
             <ul className="space-y-1">
               {group.items.filter(({ href }) => shown(href)).map(({ href, label, icon: Icon }) => {
                 const active = isActive(href);
@@ -215,12 +259,13 @@ function SidebarContent({ user, editions, current, hasCourses, surveysOnly, supe
                       href={href}
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
-                      className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${
+                      title={collapsed ? labelOf(href, label) : undefined}
+                      className={`flex items-center gap-3 rounded-xl py-2.5 text-sm font-semibold transition-colors ${collapsed ? "justify-center" : "px-3"} ${
                         active ? "bg-white/12 text-white" : "text-white/70 hover:bg-white/6 hover:text-white"
                       }`}
                     >
                       <NavIcon icon={Icon} active={active} />
-                      {labelOf(href, label)}
+                      <span className={collapsed ? "sr-only" : undefined}>{labelOf(href, label)}</span>
                     </Link>
                   </li>
                 );
@@ -230,33 +275,35 @@ function SidebarContent({ user, editions, current, hasCourses, surveysOnly, supe
         ))}
       </nav>
 
-      <div className="space-y-3 border-t border-white/10 px-6 py-5">
+      <div className={`space-y-3 border-t border-white/10 py-5 ${collapsed ? "px-3" : "px-6"}`}>
         {current.siteHref && (
           <Link
             href={current.siteHref}
             target="_blank"
-            className="flex items-center gap-2 text-sm font-semibold text-white/70 hover:text-white"
+            title={collapsed ? "Sayfayı aç" : undefined}
+            className={`flex items-center gap-2 text-sm font-semibold text-white/70 hover:text-white ${collapsed ? "justify-center" : ""}`}
           >
             <Globe className="size-4" />
-            Sayfayı aç
+            <span className={collapsed ? "sr-only" : undefined}>Sayfayı aç</span>
           </Link>
         )}
         {current.surveyHref && (
           <Link
             href={current.surveyHref}
             target="_blank"
-            className="flex items-center gap-2 text-sm font-semibold text-white/70 hover:text-white"
+            title={collapsed ? "Anket sayfasını aç" : undefined}
+            className={`flex items-center gap-2 text-sm font-semibold text-white/70 hover:text-white ${collapsed ? "justify-center" : ""}`}
           >
             <ExternalLink className="size-4" />
-            Anket sayfasını aç
+            <span className={collapsed ? "sr-only" : undefined}>Anket sayfasını aç</span>
           </Link>
         )}
-        <div className="min-w-0">
+        <div className={collapsed ? "sr-only" : "min-w-0"}>
           <p className="truncate text-sm font-bold">{user.name}</p>
           <p className="truncate text-xs text-white/55">{user.email}</p>
         </div>
         <form action={logout}>
-          <LogoutButton />
+          <LogoutButton compact={collapsed} />
         </form>
       </div>
     </>
@@ -303,16 +350,17 @@ function NavIcon({ icon: Icon, active }: { icon: LucideIcon; active: boolean }) 
   );
 }
 
-function LogoutButton() {
+function LogoutButton({ compact }: { compact: boolean }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
       disabled={pending}
+      title={compact ? "Çıkış yap" : undefined}
       className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white/10 px-3 py-2.5 text-sm font-semibold transition-colors hover:bg-white/20 disabled:opacity-70"
     >
       {pending ? <Loader2 className="size-4 animate-spin" /> : <LogOut className="size-4" />}
-      Çıkış yap
+      <span className={compact ? "sr-only" : undefined}>Çıkış yap</span>
     </button>
   );
 }
