@@ -75,8 +75,13 @@ export function newEventCopyOptions(forms: Awaited<ReturnType<typeof eventForms>
   const sampleFirst = [...forms.sources].filter((event) => event.template === "EVENT").sort((a, b) => rank(a) - rank(b));
   return [
     { value: "", label: "Kopyalama (varsayılan metin ve sorularla başla)" },
-    ...sampleFirst.flatMap((event) =>
-      copyOptionsOf(event, forms.boxName(event.departmentId), event.surveyOnly === true, event.departmentId === forms.samples),
-    ),
+    ...sampleFirst.flatMap((event) => {
+      const sample = event.departmentId === forms.samples;
+      const options = copyOptionsOf(event, forms.boxName(event.departmentId), event.surveyOnly === true, sample);
+      // A sample is chosen at first for its kind of box: the course sample (all its surveys) for
+      // a course, the event sample for an event.
+      if (sample && options[0]) options[0] = { ...options[0], defaultFor: event.surveyOnly ? "COURSES" : "EVENTS" };
+      return options;
+    }),
   ];
 }

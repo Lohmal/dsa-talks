@@ -8,6 +8,7 @@ import { z } from "zod";
 import { signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
+import { prefixOf, slugify } from "@/lib/slug";
 import type { Event } from "@prisma/client";
 import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, editionLabel, emailDomains, eventContent, getEdition, visibleEdition, type EditionWithEvent } from "@/lib/editions";
 import { accessList, canCreateIn, canDeleteEvent, canManageEvent, canManageUser, canSee, isSuper, roleOf, type Viewer } from "@/lib/access";
@@ -623,16 +624,6 @@ const slugSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Kısa ad küç�
 const prefixSchema = z.string().regex(/^[A-Z0-9]{2,8}$/, "Sertifika öneki 2–8 büyük harf veya rakam olmalı (ör. DSAT).");
 const yearSchema = z.coerce.number().int().min(2000, "Geçerli bir yıl yazın.").max(2100, "Geçerli bir yıl yazın.");
 
-const TR_SLUG: Record<string, string> = {
-  ç: "c", Ç: "c", ğ: "g", Ğ: "g", ı: "i", İ: "i", I: "i", ö: "o", Ö: "o", ş: "s", Ş: "s", ü: "u", Ü: "u",
-};
-const slugifySurvey = (raw: string) =>
-  raw
-    .replace(/[çÇğĞıİIöÖşŞüÜ]/g, (c) => TR_SLUG[c] ?? c)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -816,8 +807,8 @@ export async function createEvent(_: ActionState, formData: FormData) {
     .safeParse({
       name: text(formData, "name"),
       // Left empty (the samples page): made from the name.
-      slug: text(formData, "slug").toLowerCase() || slugifySurvey(text(formData, "name")),
-      prefix: text(formData, "prefix").toUpperCase(),
+      slug: text(formData, "slug").toLowerCase() || slugify(text(formData, "name")),
+      prefix: text(formData, "prefix").toUpperCase() || prefixOf(text(formData, "name")),
       year: text(formData, "year"),
     });
   if (!parsed.success) return fail(firstError(parsed.error));
@@ -1029,7 +1020,7 @@ export async function createEdition(_: ActionState, formData: FormData) {
     const rawSlug = text(formData, "surveySlug").toLowerCase();
     if (sameYear.length > 0) {
       // Another survey already exists in this year: give this one its own URL slug.
-      const candidate = rawSlug || (source.eventId !== targetEvent.id && source.surveySlug ? source.surveySlug : "") || (label ? slugifySurvey(label) : "");
+      const candidate = rawSlug || (source.eventId !== targetEvent.id && source.surveySlug ? source.surveySlug : "") || (label ? slugify(label) : "");
       if (!candidate) return fail("Aynı yılda yeni anket açmak için anket adı veya kısa adres yazın.");
       const parsedSlug = slugSchema.safeParse(candidate);
       if (!parsedSlug.success) return fail(firstError(parsedSlug.error));
