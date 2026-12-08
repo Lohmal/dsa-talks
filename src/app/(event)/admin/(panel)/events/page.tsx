@@ -147,7 +147,12 @@ export default async function EventsPage() {
                   </summary>
                   <ActionForm action={setEditionAccess} className="mt-2 space-y-3">
                     <input type="hidden" name="id" value={edition.id} />
-                    <AccessFields people={peopleOf(event)} selected={edition.accessSelected === true} ids={edition.accessUserIds} />
+                    <AccessFields
+                      key={`${edition.accessSelected === true}:${edition.accessUserIds.join(",")}`}
+                      people={peopleOf(event)}
+                      selected={edition.accessSelected === true}
+                      ids={edition.accessUserIds}
+                    />
                     <SubmitButton tone="navy" size="sm">
                       Kaydet
                     </SubmitButton>

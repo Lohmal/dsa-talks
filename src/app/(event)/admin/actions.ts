@@ -439,6 +439,7 @@ export async function createUser(_: ActionState, formData: FormData) {
     if (isDuplicateEmail(error)) return fail("Bu e-posta adresiyle bir yönetici zaten var.");
     throw error;
   }
+  revalidatePath("/admin", "layout"); // the lists, the menu and its year picker
   return ok("Yönetici eklendi.");
 }
 
@@ -477,6 +478,7 @@ export async function updateUser(_: ActionState, formData: FormData) {
   }
   // A new password ends every session of that admin, including this one.
   if (password && self) await signOut({ redirectTo: "/admin/login" });
+  revalidatePath("/admin", "layout"); // the lists, the menu and its year picker
   return ok(password ? "Bilgiler ve şifre güncellendi." : "Bilgiler güncellendi.");
 }
 
@@ -490,6 +492,7 @@ export async function deleteUser(_: ActionState, formData: FormData) {
   if (await isLastSuperadmin(target)) return fail("Son süper admin silinemez; önce başka bir süper admin ekleyin.");
   await db.user.delete({ where: { id: target.id } }).catch(() => null);
   if (self) await signOut({ redirectTo: "/admin/login" });
+  revalidatePath("/admin", "layout"); // the lists, the menu and its year picker
   return ok("Yönetici silindi.");
 }
 
@@ -1074,6 +1077,7 @@ export async function setEditionAccess(_: ActionState, formData: FormData) {
   if (!edition) return fail("Kayıt bulunamadı.");
   const access = await readAccess(viewer, formData, edition.event.departmentId ?? null);
   await db.edition.update({ where: { id: edition.id }, data: access });
+  revalidatePath("/admin", "layout"); // the lists, the menu and its year picker
   return ok(`${editionLabel(edition)}: görebilecekler kaydedildi.`);
 }
 

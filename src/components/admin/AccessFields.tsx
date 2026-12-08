@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useOnFormReset } from "./forms";
 import CheckDropdown from "./CheckDropdown";
 
 export type Person = { id: string; name: string };
@@ -21,6 +22,11 @@ export default function AccessFields({
 }) {
   const [mode, setMode] = useState(selected ? "selected" : "all");
   const [picked, setPicked] = useState(() => new Set(ids));
+  const idsKey = ids.join(",");
+  const root = useOnFormReset<HTMLFieldSetElement>(() => {
+    setMode(selected ? "selected" : "all");
+    setPicked(new Set(idsKey ? idsKey.split(",") : []));
+  }, [selected, idsKey]);
   const toggle = (id: string) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -29,7 +35,7 @@ export default function AccessFields({
     });
 
   return (
-    <fieldset className="min-w-0 space-y-3 rounded-2xl p-4 ring-1 ring-line">
+    <fieldset ref={root} className="min-w-0 space-y-3 rounded-2xl p-4 ring-1 ring-line">
       <legend className="px-1 text-xs font-extrabold uppercase tracking-wider text-muted">Kimler görebilir ve düzenleyebilir</legend>
       <p className="text-xs text-muted">
         Siz ve süper adminler her zaman görürsünüz.{note ? ` ${note}` : ""}

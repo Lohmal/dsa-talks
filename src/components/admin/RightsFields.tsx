@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useOnFormReset } from "./forms";
 import CheckDropdown from "./CheckDropdown";
 
 type Box = { id: string; name: string; kind: "EVENTS" | "COURSES" | "SAMPLES" };
@@ -28,6 +29,11 @@ export default function RightsFields({
 }) {
   const [role, setRole] = useState<Role>(initialRole);
   const [chosen, setChosen] = useState(() => new Set(picked));
+  const pickedKey = picked.join(",");
+  const root = useOnFormReset<HTMLDivElement>(() => {
+    setRole(initialRole);
+    setChosen(new Set(pickedKey ? pickedKey.split(",") : []));
+  }, [initialRole, pickedKey]);
   const asSuper = role === "SUPERADMIN";
   const boxes = asSuper ? allBoxes : adminBoxes;
   const showBoxes = !asSuper || seenBoxesLabel !== undefined;
@@ -39,7 +45,7 @@ export default function RightsFields({
     });
 
   return (
-    <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr]">
+    <div ref={root} className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr]">
       {showRole && (
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm font-bold text-ink">Yetki</legend>

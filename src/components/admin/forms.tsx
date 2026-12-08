@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useActionState, useContext, useEffect, useState } from "react";
+import { createContext, useActionState, useContext, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { buttonClass, type buttonTones } from "./ui";
@@ -48,6 +48,20 @@ export function SubmitButton({
 
 // A form bound to a server action that reports back "saved" or an error next to its buttons.
 // (React resets the form's fields to their default values after each submission.)
+// For fields that keep their choice in state (ticks of a drop-down): React resets a form after
+// saving, which puts the inputs back to how they were drawn, so the state must follow. Returns a
+// ref for an element inside the form.
+export function useOnFormReset<T extends HTMLElement>(onReset: () => void, deps: unknown[]) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const form = ref.current?.closest("form");
+    form?.addEventListener("reset", onReset);
+    return () => form?.removeEventListener("reset", onReset);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onReset changes with deps only
+  }, deps);
+  return ref;
+}
+
 // The year the panel showed when the page was drawn. Every form sends it along, so a form left
 // open in another tab cannot write into the year chosen since (actions.ts formEdition).
 const ShownEdition = createContext<string | null>(null);

@@ -33,6 +33,8 @@ export default async function UsersPage() {
   // manage everything). A superadmin chooses theirs here too, but never changes their own role.
   const rights = (user?: (typeof users)[number]) => (
     <RightsFields
+      // Drawn anew once saved, so the ticks follow the stored boxes (a form resets after saving).
+      key={user ? `${roleOf(user)}:${user.departmentIds.join(",")}` : "new"}
       showRole={isSuper(me) && user?.id !== me.id}
       role={user ? roleOf(user) : "ADMIN"}
       adminBoxes={givable}
