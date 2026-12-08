@@ -5,8 +5,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Search } from "lucide-react";
 import { buttonClass, inputClass } from "./ui";
 
-// Search on the responses page; keeps the scope filter and shows a spinner while results load.
-export default function SearchBox({ defaultValue }: { defaultValue: string }) {
+// Search box for list pages; keeps the other filters and shows a spinner while results load.
+export default function SearchBox({
+  defaultValue,
+  placeholder = "Ad, e-posta, sertifika no",
+}: {
+  defaultValue: string;
+  placeholder?: string;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -31,8 +37,8 @@ export default function SearchBox({ defaultValue }: { defaultValue: string }) {
         <input
           name="q"
           defaultValue={defaultValue}
-          placeholder="Ad, e-posta, sertifika no"
-          aria-label="Ad, e-posta veya sertifika numarasıyla ara"
+          placeholder={placeholder}
+          aria-label={placeholder}
           className={`${inputClass} pl-9`}
         />
       </div>

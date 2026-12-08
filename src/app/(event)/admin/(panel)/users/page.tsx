@@ -1,21 +1,27 @@
-import { Pencil, Trash2, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, Pencil, Trash2, UserPlus } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { DEFAULT_ADMIN } from "@/lib/bootstrap";
 import { formatDateTime } from "@/lib/time";
 import { canManageUser, isSuper, roleOf } from "@/lib/access";
 import { listDepartments } from "@/lib/editions";
-import { Badge, Card, Field, PageHeader, inputClass } from "@/components/admin/ui";
+import { Badge, Card, Field, PageHeader, buttonClass, inputClass } from "@/components/admin/ui";
+import SearchBox from "@/components/admin/SearchBox";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import RightsFields from "@/components/admin/RightsFields";
 import { createUser, deleteUser, updateUser } from "@/app/(event)/admin/actions";
 
 export const metadata = { title: "Yöneticiler" };
 
+const PAGE_SIZE = 20;
+
 // Superadmins see and manage everyone; an admin sees themselves and the admins whose boxes all
 // lie within their own (src/lib/access.ts canManageUser).
-export default async function UsersPage() {
+export default async function UsersPage({ searchParams }: PageProps<"/admin/users">) {
   const me = await requireAdmin();
+  const params = await searchParams;
+  const q = typeof params.q === "string" ? params.q.trim() : "";
   const [everyone, departments] = await Promise.all([
     db.user.findMany({
       orderBy: { createdAt: "asc" },
@@ -23,7 +29,16 @@ export default async function UsersPage() {
     }),
     listDepartments(),
   ]);
-  const users = everyone.filter((user) => user.id === me.id || canManageUser(me, user));
+  const needle = q.toLocaleLowerCase("tr");
+  const found = everyone.filter(
+    (user) =>
+      (user.id === me.id || canManageUser(me, user)) &&
+      (!needle || `${user.name} ${user.email}`.toLocaleLowerCase("tr").includes(needle)),
+  );
+  const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Number(params.page) || 1));
+  const users = found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageLink = (to: number) => `/admin/users?${new URLSearchParams({ ...(q && { q }), page: String(to) })}`;
   const superadmins = everyone.filter((user) => roleOf(user) === "SUPERADMIN").length;
   // The boxes this admin may hand out: their own, or every box but the samples for superadmins.
   const givable = departments.filter((box) => box.kind !== "SAMPLES" && (isSuper(me) || me.departmentIds.includes(box.id)));
@@ -64,7 +79,36 @@ export default async function UsersPage() {
         </div>
       )}
 
+      {(isSuper(me) || givable.length > 0) && (
+        <details className="group">
+          <summary className={`${buttonClass()} cursor-pointer list-none group-open:mb-4 [&::-webkit-details-marker]:hidden`}>
+            <UserPlus className="size-4" /> Yönetici ekle
+          </summary>
+          <Card title="Yeni yönetici">
+            <ActionForm action={createUser}>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Ad soyad">
+                  <input name="name" required className={inputClass} />
+                </Field>
+                <Field label="E-posta">
+                  <input name="email" type="email" required className={inputClass} />
+                </Field>
+                <Field label="Şifre" hint="En az 8 karakter.">
+                  <input name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
+                </Field>
+              </div>
+              {rights()}
+              <SubmitButton className="mt-4">
+                <UserPlus className="size-4" /> Yöneticiyi ekle
+              </SubmitButton>
+            </ActionForm>
+          </Card>
+        </details>
+      )}
+
       <Card padded={false}>
+        <SearchBox defaultValue={q} placeholder="Ad veya e-posta ile ara" />
+        {users.length === 0 && <p className="px-6 py-8 text-center text-sm text-muted">Sonuç yok.</p>}
         <ul className="divide-y divide-line">
           {users.map((user) => (
             <li key={user.id} className="px-5 py-4 sm:px-6">
@@ -145,29 +189,27 @@ export default async function UsersPage() {
             </li>
           ))}
         </ul>
+        {pages > 1 && (
+          <div className="flex items-center justify-between border-t border-line px-6 py-3 text-sm">
+            <span className="text-muted">
+              Sayfa {page} / {pages} · {found.length} kişi
+            </span>
+            <div className="flex gap-2">
+              {page > 1 && (
+                <Link href={pageLink(page - 1)} className={buttonClass("outline", "sm")}>
+                  <ChevronLeft className="size-4" /> Önceki
+                </Link>
+              )}
+              {page < pages && (
+                <Link href={pageLink(page + 1)} className={buttonClass("outline", "sm")}>
+                  Sonraki <ChevronRight className="size-4" />
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
       </Card>
 
-      {(isSuper(me) || givable.length > 0) && (
-        <Card title="Yönetici ekle" actions={<UserPlus className="size-5 text-brand" />}>
-          <ActionForm action={createUser}>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Field label="Ad soyad">
-                <input name="name" required className={inputClass} />
-              </Field>
-              <Field label="E-posta">
-                <input name="email" type="email" required className={inputClass} />
-              </Field>
-              <Field label="Şifre" hint="En az 8 karakter.">
-                <input name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
-              </Field>
-            </div>
-            {rights()}
-            <SubmitButton className="mt-4">
-              <UserPlus className="size-4" /> Yöneticiyi ekle
-            </SubmitButton>
-          </ActionForm>
-        </Card>
-      )}
     </>
   );
 }
