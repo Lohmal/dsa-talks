@@ -10,6 +10,7 @@ import {
   CalendarRange,
   ExternalLink,
   FilePenLine,
+  Copy,
   FolderTree,
   Globe,
   LayoutDashboard,
@@ -45,6 +46,7 @@ const groups = [
     items: [
       { href: "/admin/events", label: "Etkinlikler ve Yıllar", icon: CalendarRange },
       { href: "/admin/courses", label: "Ders Karşılaştırma", icon: BarChart3 },
+      { href: "/admin/samples", label: "Örnek Anketler", icon: Copy },
       { href: "/admin/users", label: "Yöneticiler", icon: Users },
       { href: "/admin/departments", label: "Bölümler", icon: FolderTree },
     ],
@@ -189,7 +191,7 @@ function SidebarContent({ user, editions, current, hasCourses, surveysOnly, supe
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));
   const shown = (href: string) =>
-    (href !== "/admin/courses" || hasCourses) && (href !== "/admin/departments" || superadmin);
+    (href !== "/admin/courses" || hasCourses) && (!["/admin/departments", "/admin/samples"].includes(href) || superadmin);
   const labelOf = (href: string, label: string) => (href === "/admin/events" && surveysOnly ? "Ders Anketleri" : label);
 
   return (

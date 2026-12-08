@@ -52,7 +52,7 @@ export async function selectEdition(id: string) {
 // Chooses a year in the panel and opens its overview (from the course comparison).
 export async function openOverview(_: ActionState, formData: FormData): Promise<ActionState> {
   await selectEdition(text(formData, "id"));
-  redirect("/admin");
+  redirect(formData.get("to") === "questions" ? "/admin/questions" : "/admin");
 }
 
 // ── Survey switch, mode and event details ────────────────────────────────────────────
@@ -808,7 +808,8 @@ export async function createEvent(_: ActionState, formData: FormData) {
     .object({ name: z.string().min(2, "Etkinlik adı gerekli.").max(60), slug: slugSchema, prefix: prefixSchema, year: yearSchema })
     .safeParse({
       name: text(formData, "name"),
-      slug: text(formData, "slug").toLowerCase(),
+      // Left empty (the samples page): made from the name.
+      slug: text(formData, "slug").toLowerCase() || slugifySurvey(text(formData, "name")),
       prefix: text(formData, "prefix").toUpperCase(),
       year: text(formData, "year"),
     });

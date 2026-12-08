@@ -41,7 +41,7 @@ export default async function DepartmentsPage() {
                   <Badge tone={box.kind === "EVENTS" ? "navy" : box.kind === "SAMPLES" ? "gray" : "green"}>{kinds[box.kind]}</Badge>
                   <span className="text-sm text-muted">
                     {box.kind === "SAMPLES"
-                      ? `${inside.length} örnek · herkes kopyalayabilir, yalnızca süper adminler düzenler`
+                      ? `${inside.length} örnek`
                       : `${inside.length} ${box.kind === "EVENTS" ? "etkinlik" : "ders"} · ${holders} admin`}
                   </span>
                 </div>

@@ -51,8 +51,6 @@ export default async function EventsPage() {
   const eventCard = (event: (typeof events)[number]) => {
     const latest = event.editions[0];
     const isCourse = event.surveyOnly === true;
-    // Samples are edited by superadmins only and copied by everyone: no "Kimler görebilir".
-    const sample = event.departmentId === samples;
     const eventResponses = event.editions.reduce((sum, edition) => sum + responsesOf(edition.id), 0);
     const sameYearCount = (year: number) => event.editions.filter((e) => e.year === year).length;
 
@@ -142,7 +140,6 @@ export default async function EventsPage() {
                     </ActionForm>
                   </details>
                 )}
-                {!sample && (
                 <details className="mt-2">
                   <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-bold text-muted hover:text-ink">
                     <Users className="size-3" /> Kimler görebilir
@@ -156,7 +153,6 @@ export default async function EventsPage() {
                     </SubmitButton>
                   </ActionForm>
                 </details>
-                )}
               </li>
             );
           })}
@@ -211,14 +207,12 @@ export default async function EventsPage() {
                   </>
                 )}
               </div>
-              {!sample && (
               <AccessFields
                 people={peopleOf(event)}
                 selected={latest.accessSelected === true}
                 ids={latest.accessUserIds}
                 note={`Liste ${editionLabel({ ...latest, event })} kaydından alındı; değiştirebilirsiniz.`}
               />
-              )}
               <fieldset className="min-w-0 grid gap-2 sm:grid-cols-2">
                 <legend className="mb-2 text-sm font-bold text-ink">
                   {isCourse ? "Kopyalanacaklar (kopya yeni ankete aittir)" : "Kopyalanacaklar (kopya yeni yıla aittir)"}
@@ -319,7 +313,8 @@ export default async function EventsPage() {
 
   // Events first, then course boxes, samples last; a heading per box once there is more than one.
   const kindRank = { EVENTS: 0, COURSES: 1, SAMPLES: 2 } as const;
-  const groups = [...boxes]
+  const groups = boxes
+    .filter((box) => box.id !== samples) // on their own page, /admin/samples
     .sort((a, b) => kindRank[a.kind] - kindRank[b.kind])
     .map((box) => ({ id: box.id, name: box.name, events: events.filter((event) => event.departmentId === box.id) }))
     .concat([{ id: "", name: "Bölümsüz", events: events.filter((event) => !boxes.some((box) => box.id === event.departmentId)) }])
@@ -360,12 +355,7 @@ export default async function EventsPage() {
       {groups.map((group) => (
         <section key={group.id} className="space-y-3">
           {groups.length > 1 && (
-            <div>
-              <h2 className="text-lg font-extrabold text-ink">{group.name}</h2>
-              {group.id === samples && (
-                <p className="text-sm text-muted">Herkesin kopyalayabildiği örnek anketler; yalnızca süper adminler değiştirir.</p>
-              )}
-            </div>
+            <h2 className="text-lg font-extrabold text-ink">{group.name}</h2>
           )}
           {group.events.filter((event) => !event.surveyOnly).map(eventCard)}
           {courseList(group.events.filter((event) => event.surveyOnly))}

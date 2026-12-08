@@ -35,7 +35,8 @@ export async function eventForms() {
     all,
     boxes,
     samples,
-    creatable: boxes.filter((box) => canCreateIn(viewer, box)),
+    // Samples are added on their own page (/admin/samples), not as events.
+    creatable: boxes.filter((box) => box.kind !== "SAMPLES" && canCreateIn(viewer, box)),
     sources,
     members,
     boxName,
