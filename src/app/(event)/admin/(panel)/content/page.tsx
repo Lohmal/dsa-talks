@@ -13,11 +13,20 @@ import { resetContent, saveContent } from "@/app/(event)/admin/actions";
 export const metadata = { title: "İçerik" };
 
 // A survey-only event (e.g. a course survey) has no event page: its parts are not offered. They
-// stay saved as they are; only the survey, KVKK, certificate and mail texts and the logos remain.
+// stay saved as they are; only what the survey page, its certificate and e-mail use remains: the
+// name, the survey, KVKK, cookie, certificate and mail texts, the logos, e-mail and KVKK links.
+// (The certificate check page, /dogrula, shows the DSATalks texts, so "verify" goes too.)
 const SURVEY_ONLY_HIDDEN = [
   ...["speakers", "committees", "album", "sponsors"],
-  ...["nav", "hero", "info", "about", "speakers", "program", "venue", "footer", "committees", "album", "sponsors"].map((key) => `messages.${key}`),
-  ...["eventLogoDark", "instagram", "linkedin", "github", "youtube", "x", "facebook", "mapQuery"].map((key) => `site.${key}`),
+  ...["nav", "hero", "info", "about", "speakers", "program", "venue", "footer", "committees", "album", "sponsors", "verify"].map(
+    (key) => `messages.${key}`,
+  ),
+  ...["year", "slogan", "university", "universityShort", "department", "dateRange", "weekdays", "venue", "venueDetail", "venueFull", "address"].map(
+    (key) => `messages.meta.${key}`,
+  ),
+  ...["eventLogoDark", "websiteUrl", "universityUrl", "departmentUrl", "instagram", "linkedin", "github", "youtube", "x", "facebook", "mapQuery"].map(
+    (key) => `site.${key}`,
+  ),
 ];
 
 // Everything the chosen year shows on the site: texts in both languages, contact details,
