@@ -397,15 +397,19 @@ const user = z.object({
 const isDuplicateEmail = (error: unknown) => (error as { code?: string })?.code === "P2002";
 
 // Role and boxes from the user form. Only superadmins hand out the superadmin role; an admin
-// gives only boxes of their own. The samples box is never given: everyone copies from it anyway.
-async function readRights(viewer: Viewer, formData: FormData) {
-  const role = isSuper(viewer) && formData.get("role") === "SUPERADMIN" ? "SUPERADMIN" : "ADMIN";
-  const boxes = await db.department.findMany({ where: { kind: { not: "SAMPLES" } }, select: { id: true } });
+// gives only boxes of their own. An admin never gets the samples box (everyone copies from it
+// anyway); for a superadmin the boxes are the ones shown in their lists (access.ts shownTo).
+// keepRole: a superadmin changing the boxes they see, never their own role.
+async function readRights(viewer: Viewer, formData: FormData, keepRole?: "SUPERADMIN") {
+  const role = keepRole ?? (isSuper(viewer) && formData.get("role") === "SUPERADMIN" ? "SUPERADMIN" : "ADMIN");
+  const boxes = await db.department.findMany({ select: { id: true, kind: true } });
   const departmentIds = [...new Set(formData.getAll("departmentIds").map(String))].filter(
-    (id) => boxes.some((box) => box.id === id) && (isSuper(viewer) || viewer.departmentIds.includes(id)),
+    (id) =>
+      boxes.some((box) => box.id === id && (role === "SUPERADMIN" || box.kind !== "SAMPLES")) &&
+      (isSuper(viewer) || viewer.departmentIds.includes(id)),
   );
   if (role === "ADMIN" && departmentIds.length === 0) return { error: "En az bir bölüm seçin." };
-  return { data: { role, departmentIds: role === "SUPERADMIN" ? [] : departmentIds } as const };
+  return { data: { role, departmentIds } as const };
 }
 
 const isLastSuperadmin = async (target: { role?: "SUPERADMIN" | "ADMIN" | null }) =>
@@ -438,8 +442,8 @@ export async function createUser(_: ActionState, formData: FormData) {
   return ok("Yönetici eklendi.");
 }
 
-// Changes an admin. Everyone changes their own name, e-mail and password here, but never their
-// own role or boxes.
+// Changes an admin. Everyone changes their own name, e-mail and password here, never their own
+// role; a superadmin also chooses here which boxes their lists show.
 export async function updateUser(_: ActionState, formData: FormData) {
   const viewer = await requireAdmin();
   const id = objectId.safeParse(text(formData, "id"));
@@ -459,7 +463,7 @@ export async function updateUser(_: ActionState, formData: FormData) {
   const password = own ? newPassword : "";
   const data = own ? fields : { name: fields.name };
   if (password && password.length < 8) return fail("Yeni şifre en az 8 karakter olmalı.");
-  const rights = self ? null : await readRights(viewer, formData);
+  const rights = !self ? await readRights(viewer, formData) : isSuper(viewer) ? await readRights(viewer, formData, "SUPERADMIN") : null;
   if (rights && !rights.data) return fail(rights.error!);
   if (rights?.data.role === "ADMIN" && (await isLastSuperadmin(target))) return fail("Son süper admin admin yapılamaz.");
   try {

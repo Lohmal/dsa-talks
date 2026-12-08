@@ -7,7 +7,7 @@ import type { Edition, Event } from "@prisma/client";
 import { db } from "./db";
 import { ensureDefaults } from "./bootstrap";
 import { requireAdmin } from "./admin";
-import { canSee, inBox, isSuper, onList } from "./access";
+import { canSee, inBox, isSuper, onList, shownTo } from "./access";
 import { withDefaults } from "./bilingual";
 import { conferenceDefaults, type ConferenceContent } from "@/confdsa/content";
 import { eventDefaults, type EventContent } from "@/content/event";
@@ -61,11 +61,12 @@ export const listEvents = cache(async () => {
 export const listDepartments = cache(() => db.department.findMany({ orderBy: { createdAt: "asc" } }));
 
 // The events the signed-in admin sees, each with only the years they see (src/lib/access.ts);
-// events left without a year are left out. Superadmins see everything.
+// events left without a year are left out. Superadmins see everything in the boxes they chose
+// to see (shownTo).
 export const visibleEvents = cache(async () => {
   const viewer = await requireAdmin();
   const events = await listEvents();
-  if (isSuper(viewer)) return events;
+  if (isSuper(viewer)) return events.filter((event) => shownTo(viewer, event));
   return events
     .filter((event) => inBox(viewer, event))
     .map((event) => ({ ...event, editions: event.editions.filter((edition) => onList(viewer, edition)) }))

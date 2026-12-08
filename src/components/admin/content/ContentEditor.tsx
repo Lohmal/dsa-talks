@@ -75,7 +75,10 @@ type Ctx = {
   update: (path: Path, value: Json) => void;
   pageLabels: Record<string, string>;
   hidden: Set<string>; // dotted paths not offered (e.g. the event page's parts for a course survey)
+  labels: Record<string, string>; // dotted path → title, over the usual one (labels.ts)
 };
+
+const NO_LABELS: Record<string, string> = {}; // one object, so the editor's context stays the same
 
 export default function ContentEditor({
   initial,
@@ -83,6 +86,7 @@ export default function ContentEditor({
   defaults,
   pageLabels,
   hidden = [],
+  labels = NO_LABELS,
   saveAction,
 }: {
   initial: Json;
@@ -90,6 +94,7 @@ export default function ContentEditor({
   defaults: Json;
   pageLabels: Record<string, string>;
   hidden?: string[];
+  labels?: Record<string, string>;
   saveAction: FormAction;
 }) {
   const [content, setContent] = useState<Json>(initial);
@@ -102,8 +107,8 @@ export default function ContentEditor({
   const tabs = isObject(content) ? Object.keys(content).filter((key) => !hiddenSet.has(key)) : [];
   const [tab, setTab] = useState(tabs[0] ?? "");
   const ctx: Ctx = useMemo(
-    () => ({ defaults, pageLabels, hidden: hiddenSet, update: (path, value) => setContent((root) => setAt(root, path, value)) }),
-    [defaults, pageLabels, hiddenSet],
+    () => ({ defaults, pageLabels, hidden: hiddenSet, labels, update: (path, value) => setContent((root) => setAt(root, path, value)) }),
+    [defaults, pageLabels, hiddenSet, labels],
   );
 
   // Leaving the page with unsaved changes asks first.
@@ -214,7 +219,7 @@ function Section({ ctx, path, value }: { ctx: Ctx; path: Path; value: Json }) {
         {Object.entries(value).filter(([key]) => !ctx.hidden.has([...path, key].join("."))).map(([key, item]) =>
           isObject(item) && !isPair(item) ? (
             <details key={key} className="group rounded-2xl bg-white shadow-card ring-1 ring-ink/5">
-              <summary className="cursor-pointer select-none px-5 py-4 font-extrabold text-ink">{labelOf(key)}</summary>
+              <summary className="cursor-pointer select-none px-5 py-4 font-extrabold text-ink">{ctx.labels[[...path, key].join(".")] ?? labelOf(key)}</summary>
               <div className="space-y-4 border-t border-line px-5 py-5">
                 {hintOf(key) && <p className="text-sm text-muted">{hintOf(key)}</p>}
                 <Fields ctx={ctx} path={[...path, key]} value={item} />
@@ -254,7 +259,7 @@ function Fields({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: R
 
 function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Json; template?: Json }) {
   const key = path[path.length - 1];
-  const label = labelOf(key);
+  const label = ctx.labels[path.join(".")] ?? labelOf(key);
   const hint = hintOf(key);
   const file = typeof key === "string" && fileKeys.has(key);
 

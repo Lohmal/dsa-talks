@@ -1,6 +1,6 @@
 // The access rules of src/lib/access.ts. Run: npx tsx src/lib/access.check.ts (prints "access ok").
 import assert from "node:assert/strict";
-import { accessList, canCreateIn, canDeleteEvent, canManageEvent, canManageUser, canSee, roleOf, type Viewer } from "./access";
+import { shownTo, accessList, canCreateIn, canDeleteEvent, canManageEvent, canManageUser, canSee, roleOf, type Viewer } from "./access";
 
 const sup: Viewer = { id: "s", role: "SUPERADMIN", departmentIds: [] };
 const dsa: Viewer = { id: "a", role: "ADMIN", departmentIds: ["DSA"] };
@@ -46,4 +46,11 @@ assert.equal(canManageUser(sup, { id: "y", role: "SUPERADMIN", departmentIds: []
 assert.deepEqual(accessList(dsa, false, ["a", "x", "zz"], ["a", "x"]), { accessSelected: false, accessUserIds: ["x"] });
 assert.deepEqual(accessList(dsa, true, ["x"], ["a", "x"]), { accessSelected: true, accessUserIds: ["x", "a"] });
 assert.deepEqual(accessList(sup, true, ["x"], ["a", "x"]), { accessSelected: true, accessUserIds: ["x"] });
+// superadmins: departmentIds only choose what the lists show (none: everything)
+assert.equal(shownTo(sup, { departmentId: "EVT" }), true);
+assert.equal(shownTo({ ...sup, departmentIds: ["DSA"] }, { departmentId: "EVT" }), false);
+assert.equal(shownTo({ ...sup, departmentIds: ["DSA"] }, { departmentId: "DSA" }), true);
+assert.equal(canSee({ ...sup, departmentIds: ["DSA"] }, { departmentId: "EVT" }, all), true); // still allowed
+assert.equal(shownTo(dsa, { departmentId: "EVT" }), true); // admins: not a filter
+
 console.log("access ok");

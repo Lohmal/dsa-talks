@@ -25,6 +25,11 @@ export const onList = (viewer: Viewer, edition: AccessList) =>
 
 export const canSee = (viewer: Viewer, event: InBox, edition: AccessList) => inBox(viewer, event) && onList(viewer, edition);
 
+// A superadmin's departmentIds are the boxes they chose to see in the panel's lists (none: all).
+// Only a view: they still manage everything. For admins departmentIds are the boxes themselves.
+export const shownTo = (viewer: Viewer, event: InBox) =>
+  !isSuper(viewer) || viewer.departmentIds.length === 0 || viewer.departmentIds.includes(event.departmentId ?? "");
+
 // Opening a new event, course or survey in a box. Samples change only through superadmins.
 export const canCreateIn = (viewer: Viewer, box: { id: string; kind: string }) =>
   isSuper(viewer) || (box.kind !== "SAMPLES" && viewer.departmentIds.includes(box.id));

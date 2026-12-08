@@ -12,6 +12,9 @@ import { resetContent, saveContent } from "@/app/(event)/admin/actions";
 
 export const metadata = { title: "İçerik" };
 
+// Of "Genel (ad, tarih, yer)" a course survey keeps only the name.
+const SURVEY_ONLY_LABELS = { "messages.meta": "Anket adı" };
+
 // A survey-only event (e.g. a course survey) has no event page: its parts are not offered. They
 // stay saved as they are; only what the survey page, its certificate and e-mail use remains: the
 // name, the survey, KVKK, cookie, certificate and mail texts, the logos, e-mail and KVKK links.
@@ -56,6 +59,7 @@ export default async function ContentPage() {
         defaults={JSON.parse(JSON.stringify(defaults))}
         pageLabels={pageLabels as Record<string, string>}
         hidden={edition.event.surveyOnly ? SURVEY_ONLY_HIDDEN : []}
+        labels={edition.event.surveyOnly ? SURVEY_ONLY_LABELS : undefined}
         saveAction={saveContent}
       />
       <Card title="Varsayılanlara dön" description="Bu yıl için kaydedilen bütün içerik silinir ve sitenin kodundaki ilk hâline döner.">
