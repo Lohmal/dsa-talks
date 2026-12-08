@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import CheckDropdown from "./CheckDropdown";
 
 export type Person = { id: string; name: string };
 
@@ -63,21 +64,13 @@ export default function AccessFields({
           </div>
           <div>
             <p className="mb-2 text-sm font-bold text-ink">{mode === "all" ? "Hariç tut (görmesin)" : "Görebilecekler"}</p>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {people.map((person) => (
-                <label key={person.id} className="flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
-                  <input
-                    type="checkbox"
-                    name="accessUserIds"
-                    value={person.id}
-                    checked={picked.has(person.id)}
-                    onChange={() => toggle(person.id)}
-                    className="size-4 shrink-0 accent-brand"
-                  />
-                  <span className="min-w-0 wrap-break-word">{person.name}</span>
-                </label>
-              ))}
-            </div>
+            <CheckDropdown
+              name="accessUserIds"
+              options={people.map((person) => ({ value: person.id, label: person.name }))}
+              checked={picked}
+              onToggle={toggle}
+              empty={mode === "all" ? "Kimse hariç değil" : "Kişi seçin"}
+            />
           </div>
         </>
       )}
