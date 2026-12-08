@@ -23,11 +23,12 @@ export default function CheckDropdown({
 }) {
   const [query, setQuery] = useState("");
   const names = options.filter((option) => checked.has(option.value)).map((option) => option.label);
+  const all = options.length > 1 && names.length === options.length;
   const matches = (option: CheckOption) => option.label.toLocaleLowerCase("tr").includes(query.trim().toLocaleLowerCase("tr"));
   return (
     <details className="group">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-xl bg-white px-3 py-2.5 text-sm font-semibold text-ink ring-1 ring-line hover:ring-ink/30 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 truncate">{names.length ? names.join(", ") : empty}</span>
+        <span className="min-w-0 truncate">{all ? "Hepsi" : names.length ? names.join(", ") : empty}</span>
         <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
       </summary>
       <div className="mt-1 rounded-xl bg-white p-1.5 ring-1 ring-line">
@@ -45,6 +46,18 @@ export default function CheckDropdown({
           />
         </label>
         <div className="max-h-64 space-y-1 overflow-y-auto">
+          {/* No name: ticks or clears every option; only the options themselves are sent. */}
+          {options.length > 1 && !query.trim() && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-lg border-b border-line px-2.5 py-2 text-sm font-bold text-ink hover:bg-surface">
+              <input
+                type="checkbox"
+                checked={all}
+                onChange={() => options.forEach((option) => checked.has(option.value) === all && onToggle(option.value))}
+                className="size-4 shrink-0 accent-brand"
+              />
+              Hepsi
+            </label>
+          )}
           {/* Options not matching the search are only hidden, so their ticks are still sent. */}
           {options.map((option) => (
             <label key={option.value} className={`${matches(option) ? "flex" : "hidden"} cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-semibold text-ink hover:bg-surface`}>
