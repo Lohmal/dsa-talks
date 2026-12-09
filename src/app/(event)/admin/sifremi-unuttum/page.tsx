@@ -3,7 +3,7 @@ import AuthShell from "@/components/admin/AuthShell";
 import ForgotPasswordForm from "./ForgotPasswordForm";
 
 export const metadata: Metadata = {
-  title: "Şifremi unuttum | CONFDSA",
+  title: "Şifremi unuttum | Yönetim Paneli",
   robots: { index: false, follow: false },
 };
 

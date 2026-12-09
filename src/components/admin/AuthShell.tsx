@@ -13,11 +13,7 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
         ))}
       </svg>
       <div className="relative w-full max-w-md">
-        <p className="text-center text-4xl font-black tracking-[-0.04em]">
-          <span className="text-white">DSA</span>
-          <span className="text-brand">Talks</span>
-        </p>
-        <p className="mt-2 text-center text-xs font-bold uppercase tracking-[0.35em] text-white/60">Yönetim Paneli</p>
+        <p className="text-center text-4xl font-black tracking-[-0.04em] text-white">Yönetim Paneli</p>
         <div className="mt-8 rounded-3xl bg-white p-7 shadow-2xl shadow-black/30 sm:p-9">{children}</div>
       </div>
     </div>

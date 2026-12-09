@@ -5,7 +5,7 @@ import AuthShell from "@/components/admin/AuthShell";
 import LoginForm from "./LoginForm";
 
 export const metadata: Metadata = {
-  title: "Yönetim Girişi | CONFDSA",
+  title: "Yönetim Girişi",
   robots: { index: false, follow: false },
 };
 
