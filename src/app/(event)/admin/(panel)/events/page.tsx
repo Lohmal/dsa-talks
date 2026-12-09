@@ -31,7 +31,9 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
   const counts = await db.response.groupBy({ by: ["editionId"], _count: { _all: true } });
   const responsesOf = (id: string) => counts.find((c) => c.editionId === id)?._count._all ?? 0;
   const nextYear = new Date().getFullYear() + 1;
-  const surveysOnly = !events.some((event) => !event.surveyOnly);
+  const kindOf = (event: { departmentId?: string | null }) => boxes.find((box) => box.id === event.departmentId)?.kind;
+  // "Ders Anketleri" only for someone who sees no event of the events box (courses and samples only).
+  const surveysOnly = !events.some((event) => kindOf(event) === "EVENTS");
   const eventsAllowed = forms.creatable.some((box) => box.kind === "EVENTS");
   const peopleOf = (event: (typeof events)[number]) => members[event.departmentId ?? ""] ?? [];
   const boxChoices = (event: (typeof events)[number]) =>
@@ -51,7 +53,9 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
 
   const eventCard = (event: (typeof events)[number]) => {
     const latest = event.editions[0];
+    // isCourse: survey-only (its surveys live at /anketler); course: one of a course box, for the words.
     const isCourse = event.surveyOnly === true;
+    const course = isCourse && kindOf(event) === "COURSES";
     const eventResponses = event.editions.reduce((sum, edition) => sum + responsesOf(edition.id), 0);
     const sameYearCount = (year: number) => event.editions.filter((e) => e.year === year).length;
 
@@ -184,16 +188,20 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
                   />
                 </Field>
                 <Field
-                  label={isCourse ? "Şu anketten veya dersten kopyala" : "Şu yıldan veya etkinlikten kopyala"}
-                  hint={isCourse ? "Başka bir dersin tek bir anketini ya da o yılın tüm anketlerini birden kopyalayabilirsiniz." : undefined}
+                  label={course ? "Şu anketten veya dersten kopyala" : isCourse ? "Şu anketten veya etkinlikten kopyala" : "Şu yıldan veya etkinlikten kopyala"}
+                  hint={
+                    isCourse
+                      ? `Başka bir ${course ? "dersin" : "etkinliğin"} tek bir anketini ya da o yılın tüm anketlerini birden kopyalayabilirsiniz.`
+                      : undefined
+                  }
                 >
                   <Select
                     name="sourceId"
-                    label={isCourse ? "Şu anketten veya dersten kopyala" : "Şu yıldan veya etkinlikten kopyala"}
+                    label={course ? "Şu anketten veya dersten kopyala" : isCourse ? "Şu anketten veya etkinlikten kopyala" : "Şu yıldan veya etkinlikten kopyala"}
                     defaultValue={latest.id}
                     options={copyOptionsFor(event)}
                     searchable
-                    searchPlaceholder="Etkinlik, ders veya anket ara…"
+                    searchPlaceholder={course ? "Ders veya anket ara…" : "Etkinlik veya anket ara…"}
                   />
                 </Field>
                 {isCourse && (
@@ -227,7 +235,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
                   ? [
                       { name: "texts", label: "Metinler ve başlıklar", on: true },
                       { name: "questions", label: "Anket soruları", on: true },
-                      { name: "survey", label: "Anket bilgileri (ders adı, görünür satırlar)", on: true },
+                      { name: "survey", label: `Anket bilgileri (${course ? "ders" : "etkinlik"} adı, görünür satırlar)`, on: true },
                       { name: "makeCurrent", label: "Bu yılı güncel yıl yap", on: false },
                     ]
                   : [

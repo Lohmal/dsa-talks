@@ -6,13 +6,20 @@ import { adminEdition, editionLabel, editionPath, listDepartments, surveyPath, v
 import AdminNav from "@/components/admin/AdminNav";
 import { ShownEditionProvider } from "@/components/admin/forms";
 
-const surveysOnly = async () => !(await visibleEvents()).some((event) => !event.surveyOnly);
-// The panel is named after the chosen year: its event, or "Ders Anketi" for a course survey.
-const brandOf = (edition: { event: { name: string; surveyOnly: boolean | null } }) =>
-  edition.event.surveyOnly ? null : edition.event.name;
+// Someone who sees no event of the events box (courses and samples only) is shown course words.
+const surveysOnly = async () => {
+  const events = (await listDepartments()).filter((box) => box.kind === "EVENTS").map((box) => box.id);
+  return !(await visibleEvents()).some((event) => events.includes(event.departmentId ?? ""));
+};
+// The panel is named after the chosen year: its event (survey-only ones of Etkinlikler too), or
+// "Ders Anketi" for a course or sample survey.
+const brandOf = async (edition: { event: { name: string; surveyOnly: boolean | null; departmentId: string | null } }) => {
+  const box = (await listDepartments()).find((b) => b.id === edition.event.departmentId);
+  return edition.event.surveyOnly && box?.kind !== "EVENTS" ? null : edition.event.name;
+};
 
 export async function generateMetadata(): Promise<Metadata> {
-  const name = `${brandOf(await adminEdition()) ?? "Ders Anketi"} Yönetim`;
+  const name = `${(await brandOf(await adminEdition())) ?? "Ders Anketi"} Yönetim`;
   return { title: { default: name, template: `%s | ${name}` }, robots: { index: false, follow: false } };
 }
 
@@ -44,7 +51,7 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
         hasCourses={events.some((event) => event.surveyOnly && courseBoxes.has(event.departmentId ?? ""))}
         surveysOnly={await surveysOnly()}
         superadmin={isSuper(user)}
-        brand={brandOf(edition)}
+        brand={await brandOf(edition)}
         collapsed={(await cookies()).get("admin-nav")?.value === "closed"}
         current={{
           id: edition.id,

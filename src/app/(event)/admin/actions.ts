@@ -1260,7 +1260,7 @@ export async function createEdition(_: ActionState, formData: FormData) {
 
   if (isWholeYear) {
     if (!isCourse && sources.length > 1) {
-      return fail("Aynı yılda birden fazla anket yalnızca ders anketlerine kopyalanabilir.");
+      return fail("Aynı yılda birden fazla anket yalnızca “Yalnızca anket” olan kayıtlara kopyalanabilir.");
     }
     const existingSlugs = new Set(sameYear.map((e) => e.surveySlug ?? ""));
     const collision = sources.find((src) => existingSlugs.has(src.surveySlug ?? ""));
@@ -1340,7 +1340,7 @@ export async function createEdition(_: ActionState, formData: FormData) {
 export async function renameEdition(_: ActionState, formData: FormData) {
   const edition = await visibleEdition(text(formData, "id"));
   if (!edition) return fail("Anket bulunamadı.");
-  if (!edition.event.surveyOnly) return fail("Yalnızca ders anketlerine ad verilebilir.");
+  if (!edition.event.surveyOnly) return fail("Yalnızca “Yalnızca anket” olan kayıtların anketlerine ad verilebilir.");
   const label = text(formData, "label").slice(0, 60) || null;
   await db.edition.update({ where: { id: edition.id }, data: { label } });
   revalidatePath("/", "layout");

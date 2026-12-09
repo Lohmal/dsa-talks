@@ -78,9 +78,10 @@ export function newEventCopyOptions(forms: Awaited<ReturnType<typeof eventForms>
     ...sampleFirst.flatMap((event) => {
       const sample = event.departmentId === forms.samples;
       const options = copyOptionsOf(event, forms.boxName(event.departmentId), event.surveyOnly === true, sample);
-      // A sample is chosen at first for its kind of box: the course sample (all its surveys) for
-      // a course, the event sample for an event.
-      if (sample && options[0]) options[0] = { ...options[0], defaultFor: event.surveyOnly ? "COURSES" : "EVENTS" };
+      // A sample is chosen at first for its kind of box: the course sample (several surveys a
+      // year: its "all surveys" option) for a course, the event sample (one survey) for an event.
+      // Both samples are survey-only, so that flag cannot tell them apart.
+      if (sample && options[0]) options[0] = { ...options[0], defaultFor: options[0].multiSurvey ? "COURSES" : "EVENTS" };
       return options;
     }),
   ];

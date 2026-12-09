@@ -29,7 +29,7 @@ export default async function StartPage() {
         />
         {forms.creatable.length > 0 ? (
           <Card
-            title="Ders anketi oluştur"
+            title={forms.creatable.some((box) => box.kind === "EVENTS") ? "Etkinlik veya ders anketi oluştur" : "Ders anketi oluştur"}
             description="Örnek anketlerden birini kopyalayarak hızlıca başlayabilirsiniz. Oluşturduktan sonra panel açılır."
           >
             <NewEventForm
