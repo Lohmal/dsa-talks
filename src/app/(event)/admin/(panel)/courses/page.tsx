@@ -24,9 +24,10 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
   const raw = params.year;
   const list = (value?: string | string[]) => (Array.isArray(value) ? value : value ? [value] : []);
   const chosen = typeof raw === "string" && /^\d{4}$/.test(raw) ? Number(raw) : null;
-  // The courses this admin sees; samples are templates, not courses.
-  const samples = (await listDepartments()).find((box) => box.kind === "SAMPLES")?.id;
-  const events = (await visibleEvents()).filter((event) => event.surveyOnly && event.departmentId !== samples);
+  // The courses this admin sees: survey-only events of the course boxes (not samples, not
+  // survey-only events of the events box).
+  const courseBoxes = new Set((await listDepartments()).filter((box) => box.kind === "COURSES").map((box) => box.id));
+  const events = (await visibleEvents()).filter((event) => event.surveyOnly && courseBoxes.has(event.departmentId ?? ""));
   const years = [...new Set(events.flatMap((event) => event.editions.map((edition) => edition.year)))].sort((a, b) => b - a);
 
   // The filter: chosen courses (event ids) and kinds of survey (their label); none chosen = all.

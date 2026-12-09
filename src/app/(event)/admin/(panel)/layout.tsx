@@ -34,14 +34,14 @@ export default async function PanelLayout({ children }: LayoutProps<"/admin">) {
       group: grouped ? (boxes.find((b) => b.id === event.departmentId)?.name ?? "Bölümsüz") : undefined,
     })),
   );
-  const samples = boxes.find((box) => box.kind === "SAMPLES")?.id;
+  const courseBoxes = new Set(boxes.filter((box) => box.kind === "COURSES").map((box) => box.id));
 
   return (
     <div className="min-h-svh bg-surface lg:grid lg:grid-cols-[auto_1fr]">
       <AdminNav
         user={user}
         editions={editions}
-        hasCourses={events.some((event) => event.surveyOnly && event.departmentId !== samples)}
+        hasCourses={events.some((event) => event.surveyOnly && courseBoxes.has(event.departmentId ?? ""))}
         surveysOnly={await surveysOnly()}
         superadmin={isSuper(user)}
         brand={brandOf(edition)}

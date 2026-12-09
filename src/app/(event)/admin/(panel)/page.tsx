@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/admin";
-import { adminEdition, editionFileSlug, editionLabel } from "@/lib/editions";
+import { adminEdition, editionFileSlug, editionLabel, isCourse } from "@/lib/editions";
 import { ArrowRight, CircleDot, Mail, MessageSquareText, Star } from "lucide-react";
 import { db } from "@/lib/db";
 import { getQuestions, getQuestionScales, getSurveyState } from "@/lib/survey";
@@ -39,7 +39,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
   const exportHref = `/admin/export${scope === "all" ? "" : `?scope=${scope}`}`;
 
   // A course survey (survey-only) is open for the whole course: no speaker windows to show.
-  const course = edition.event.surveyOnly === true;
+  const course = await isCourse(edition.event);
   const bySession = sessions.map((session) => {
     const own = responses.filter((r) => r.sessionId === session.id);
     return { session, count: own.length, average: overallAverage(ratingStats(own, questions, scales)) };

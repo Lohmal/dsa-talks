@@ -5,7 +5,7 @@ import { sessionTalks } from "@/lib/talks";
 import SessionForm from "@/components/admin/SessionForm";
 import FileField from "@/components/admin/FileField";
 import { db } from "@/lib/db";
-import { adminEdition, certificatesOn, conferenceContent, editionLabel, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
+import { adminEdition, certificatesOn, isCourse, conferenceContent, editionLabel, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
 import { localize } from "@/lib/bilingual";
 import { displayName } from "@/confdsa/data/committees";
 import { formatRange, toIstanbulParts, windowStatus } from "@/lib/time";
@@ -66,7 +66,7 @@ export default async function SettingsPage() {
   const showTalks = !settings.event.surveyOnly || settings.mode === "SESSION";
   // A course survey has no speakers, date or venue; the certificate fields only matter while it gives
   // certificates. Hidden fields are sent unchanged so saving keeps them.
-  const course = settings.event.surveyOnly === true;
+  const course = await isCourse(settings.event);
   const kept = (name: string, value: string | null | undefined) => <input key={name} type="hidden" name={name} value={value ?? ""} />;
 
   return (

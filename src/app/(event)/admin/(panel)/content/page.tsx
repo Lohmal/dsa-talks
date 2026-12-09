@@ -1,6 +1,6 @@
 import { RotateCcw } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
-import { adminEdition, conferenceContent, contentVersion, editionLabel, editionPath, eventContent } from "@/lib/editions";
+import { adminEdition, conferenceContent, contentVersion, editionLabel, editionPath, eventContent, isCourse } from "@/lib/editions";
 import { localize } from "@/lib/bilingual";
 import { conferenceDefaults } from "@/confdsa/content";
 import { eventDefaults } from "@/content/event";
@@ -13,9 +13,11 @@ import { resetContent, saveContent } from "@/app/(event)/admin/actions";
 export const metadata = { title: "İçerik" };
 
 // Of "Genel (ad, tarih, yer)" a course survey keeps only the name.
+const SURVEY_ONLY_LABELS = { "messages.meta": "Anket adı" };
+
 // A course survey's names for the parts that speak of an event.
-const SURVEY_ONLY_LABELS = {
-  "messages.meta": "Anket adı",
+const COURSE_LABELS = {
+  ...SURVEY_ONLY_LABELS,
   "messages.meta.name": "Ders adı",
   "messages.survey.info.eventName": "“Ders” etiketi (anketin üstündeki bilgi satırı)",
   "messages.mail": "Sertifika e-postası ({event} = ders adı, {name} = katılımcı)",
@@ -41,9 +43,12 @@ const SURVEY_ONLY_HIDDEN = [
   ...["eventLogoDark", "websiteUrl", "universityUrl", "departmentUrl", "instagram", "linkedin", "github", "youtube", "x", "facebook", "mapQuery"].map(
     (key) => `site.${key}`,
   ),
-  // A course has no speaker, talk, date or venue rows on its survey.
+];
+
+// A course survey also has no speaker, talk, date or venue rows, no speaker windows (it is open
+// for the whole course) and no talks on its certificate. A survey-only event keeps these.
+const COURSE_HIDDEN = [
   ...["speaker", "talk", "dateTime", "venue"].map((key) => `messages.survey.info.${key}`),
-  // Nor speaker windows (the survey is open for the whole course) or talks on its certificate.
   ...["waitingTitle", "waitingText", "next"].map((key) => `messages.survey.${key}`),
   ...["attendingTalk", "attendingTalks", "by", "and"].map((key) => `messages.certificate.${key}`),
   "messages.mail.talk",
@@ -55,6 +60,7 @@ export default async function ContentPage() {
   await requireAdmin();
   const edition = await adminEdition();
   const conference = edition.event.template === "CONFERENCE";
+  const course = await isCourse(edition.event);
   const content = conference ? conferenceContent(edition) : eventContent(edition);
   const defaults = conference ? conferenceDefaults() : eventDefaults();
   const pageLabels = conference ? localize<ConferenceMessages>(content.messages, "tr").nav : {};
@@ -75,8 +81,8 @@ export default async function ContentPage() {
         initial={JSON.parse(JSON.stringify(content))}
         defaults={JSON.parse(JSON.stringify(defaults))}
         pageLabels={pageLabels as Record<string, string>}
-        hidden={[...SCALE_HIDDEN, ...(edition.event.surveyOnly ? SURVEY_ONLY_HIDDEN : [])]}
-        labels={edition.event.surveyOnly ? SURVEY_ONLY_LABELS : undefined}
+        hidden={[...SCALE_HIDDEN, ...(edition.event.surveyOnly ? SURVEY_ONLY_HIDDEN : []), ...(course ? COURSE_HIDDEN : [])]}
+        labels={course ? COURSE_LABELS : edition.event.surveyOnly ? SURVEY_ONLY_LABELS : undefined}
         saveAction={saveContent}
       />
       <Card title="Varsayılanlara dön" description="Bu yıl için kaydedilen bütün içerik silinir ve sitenin kodundaki ilk hâline döner.">

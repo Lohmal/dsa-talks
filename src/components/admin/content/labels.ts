@@ -353,13 +353,14 @@ export const labels: Record<string, string> = {
 // A long name keeps its words before " (" as the field's name and shows the part in brackets as
 // a grey note under it, so the names stay short enough to scan.
 const LONG = 45;
-const parts = (key: string | number) => {
-  const text = typeof key === "number" ? `${key + 1}.` : (labels[key] ?? key);
+// named: a name given for this one place (a course's names), split the same way.
+const parts = (key: string | number, named?: string) => {
+  const text = named ?? (typeof key === "number" ? `${key + 1}.` : (labels[key] ?? key));
   const match = text.length > LONG ? text.match(/^(.*?) \(([\s\S]*)\)$/) : null;
   return match ? { label: match[1], hint: match[2].charAt(0).toUpperCase() + match[2].slice(1) } : { label: text, hint: "" };
 };
-export const labelOf = (key: string | number) => parts(key).label;
-export const hintOf = (key: string | number) => parts(key).hint;
+export const labelOf = (key: string | number, named?: string) => parts(key, named).label;
+export const hintOf = (key: string | number, named?: string) => parts(key, named).hint;
 
 // Keys whose texts are file or image addresses: they get an upload button.
 export const fileKeys = new Set(["eventLogo", "eventLogoDark", "cover", "photo", "posterImage", "posterPdf", "abstractTemplateUrl", "image", "logo"]);

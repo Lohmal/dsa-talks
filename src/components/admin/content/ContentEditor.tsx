@@ -219,9 +219,13 @@ function Section({ ctx, path, value }: { ctx: Ctx; path: Path; value: Json }) {
         {Object.entries(value).filter(([key]) => !ctx.hidden.has([...path, key].join("."))).map(([key, item]) =>
           isObject(item) && !isPair(item) ? (
             <details key={key} className="group rounded-2xl bg-white shadow-card ring-1 ring-ink/5">
-              <summary className="cursor-pointer select-none px-5 py-4 font-extrabold text-ink">{ctx.labels[[...path, key].join(".")] ?? labelOf(key)}</summary>
+              <summary className="cursor-pointer select-none px-5 py-4 font-extrabold text-ink">
+                {labelOf(key, ctx.labels[[...path, key].join(".")])}
+              </summary>
               <div className="space-y-4 border-t border-line px-5 py-5">
-                {hintOf(key) && <p className="text-sm text-muted">{hintOf(key)}</p>}
+                {hintOf(key, ctx.labels[[...path, key].join(".")]) && (
+                  <p className="text-sm text-muted">{hintOf(key, ctx.labels[[...path, key].join(".")])}</p>
+                )}
                 <Fields ctx={ctx} path={[...path, key]} value={item} />
               </div>
             </details>
@@ -259,8 +263,8 @@ function Fields({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: R
 
 function Node({ ctx, path, value, template }: { ctx: Ctx; path: Path; value: Json; template?: Json }) {
   const key = path[path.length - 1];
-  const label = ctx.labels[path.join(".")] ?? labelOf(key);
-  const hint = hintOf(key);
+  const label = labelOf(key, ctx.labels[path.join(".")]);
+  const hint = hintOf(key, ctx.labels[path.join(".")]);
   const file = typeof key === "string" && fileKeys.has(key);
 
   if (isPair(value)) {

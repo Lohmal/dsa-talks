@@ -60,8 +60,9 @@ export default function NewEventForm({
   const copying = copyFrom !== "";
   // Course and sample boxes hold surveys only; several surveys in one year need survey-only too.
   const mustBeSurveyOnly = selected?.multiSurvey === true || (box !== undefined && box.kind !== "EVENTS");
-  // The words follow what is being opened: a course survey, or an event (with its page).
-  const course = mustBeSurveyOnly || surveyOnly;
+  // The words follow what is being opened: a course survey (a course box), or an event (the events
+  // box, with or without its own page; the samples box holds both).
+  const course = box?.kind === "COURSES";
   const eventsBox = boxes.some((b) => b.kind === "EVENTS");
 
   const onCopyChange = (next: string) => {
@@ -183,7 +184,7 @@ export default function NewEventForm({
                 />
                 Katılımcı ve sertifika ayarları (anonimlik, e-posta uzantıları)
               </label>
-              {!course && (
+              {!course && !surveyOnly && (
                 <label className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
                   <input type="checkbox" name="copyCommittees" defaultChecked className="size-4 accent-brand" />
                   Kurullar

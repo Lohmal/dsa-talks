@@ -60,6 +60,15 @@ export const listEvents = cache(async () => {
 // The boxes (departments) in their order of creation.
 export const listDepartments = cache(() => db.department.findMany({ orderBy: { createdAt: "asc" } }));
 
+// A course survey: survey-only and kept in a course box. A survey-only event in the events box is
+// still an event (its speaker, date and venue texts stay, and it says "etkinlik"); the samples box
+// holds both kinds, so its surveys get neither the course nor the event words.
+export async function isCourse(event: { surveyOnly?: boolean | null; departmentId?: string | null }) {
+  if (!event.surveyOnly) return false;
+  const box = (await listDepartments()).find((department) => department.id === event.departmentId);
+  return box?.kind === "COURSES";
+}
+
 // The events the signed-in admin sees, each with only the years they see (src/lib/access.ts);
 // events left without a year are left out. Superadmins see everything in the boxes they chose
 // to see (shownTo).
