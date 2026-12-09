@@ -16,8 +16,18 @@ function download(dataUrl: string, fileName: string) {
   link.click();
 }
 
-// A print-ready poster: wordmark, title, the QR code and the address underneath.
-async function posterPng(url: string, name: string) {
+type Title = { tr: string; en: string };
+
+// The size, at most `size`, at which `text` fits in `max` pixels: long names shrink instead of
+// running off the poster.
+function fitFont(ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, font: string, max: number) {
+  ctx.font = `${weight} ${size}px ${font}`;
+  const fitted = Math.min(size, Math.floor((size * max) / ctx.measureText(text).width));
+  ctx.font = `${weight} ${fitted}px ${font}`;
+}
+
+// A print-ready poster: wordmark, the survey's title, the QR code and the address underneath.
+async function posterPng(url: string, name: string, title: Title) {
   const width = 1200;
   const height = 1500;
   const canvas = document.createElement("canvas");
@@ -35,9 +45,9 @@ async function posterPng(url: string, name: string) {
 
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
-  ctx.font = `900 96px ${font}`;
   // The event name as on the site (lib/eventName.ts).
   const [head, tail] = splitName(name);
+  fitFont(ctx, head + tail, 900, 96, font, width - 120);
   const headWidth = ctx.measureText(head).width;
   const left = (width - headWidth - ctx.measureText(tail).width) / 2;
   ctx.textAlign = "left";
@@ -48,11 +58,11 @@ async function posterPng(url: string, name: string) {
 
   ctx.textAlign = "center";
   ctx.fillStyle = NAVY;
-  ctx.font = `800 52px ${font}`;
-  ctx.fillText("ETKİNLİK MEMNUNİYET ANKETİ", width / 2, 290);
+  fitFont(ctx, title.tr, 800, 52, font, width - 120);
+  ctx.fillText(title.tr, width / 2, 290);
   ctx.fillStyle = "#5b6478";
-  ctx.font = `500 34px ${font}`;
-  ctx.fillText("Event Satisfaction Survey", width / 2, 345);
+  fitFont(ctx, title.en, 500, 34, font, width - 120);
+  ctx.fillText(title.en, width / 2, 345);
 
   const qr = document.createElement("canvas");
   await QRCode.toCanvas(qr, url, { width: 820, margin: 1, errorCorrectionLevel: "M", color: { dark: NAVY, light: "#ffffff" } });
@@ -62,13 +72,14 @@ async function posterPng(url: string, name: string) {
   ctx.font = `600 34px ${font}`;
   ctx.fillText("Sertifikanız için QR kodu okutun · Scan for your certificate", width / 2, 1300);
   ctx.fillStyle = "#5b6478";
-  ctx.font = `500 30px ${font}`;
-  ctx.fillText(url.replace(/^https?:\/\//, ""), width / 2, 1360);
+  const address = url.replace(/^https?:\/\//, "");
+  fitFont(ctx, address, 500, 30, font, width - 120);
+  ctx.fillText(address, width / 2, 1360);
 
   return canvas.toDataURL("image/png");
 }
 
-export default function QrCard({ url, name, fileName }: { url: string; name: string; fileName: string }) {
+export default function QrCard({ url, name, title, fileName }: { url: string; name: string; title: Title; fileName: string }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -126,7 +137,7 @@ export default function QrCard({ url, name, fileName }: { url: string; name: str
           </button>
           <button
             type="button"
-            onClick={async () => download(await posterPng(url, name), `${fileName}-anket-afis.png`)}
+            onClick={async () => download(await posterPng(url, name, title), `${fileName}-anket-afis.png`)}
             className={buttonClass("navy")}
           >
             <ImageDown className="size-4" /> Başlıklı afiş (PNG)

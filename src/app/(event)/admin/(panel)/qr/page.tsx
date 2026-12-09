@@ -2,7 +2,9 @@ import { siteUrl } from "@/config/url";
 import { requireAdmin } from "@/lib/admin";
 import { onList } from "@/lib/access";
 import { db } from "@/lib/db";
-import { adminEdition, editionFileSlug, editionLabel, surveyPath } from "@/lib/editions";
+import { adminEdition, editionFileSlug, editionLabel, eventContent, surveyPath } from "@/lib/editions";
+import { localize } from "@/lib/bilingual";
+import type { Messages } from "@/i18n/LanguageProvider";
 import { Badge, Card, PageHeader } from "@/components/admin/ui";
 import QrCard from "@/components/admin/QrCard";
 
@@ -19,6 +21,13 @@ export default async function QrPage() {
     })
   ).filter((sibling) => onList(viewer, sibling));
 
+  // The poster's title is the survey's own (Etkinlik Memnuniyet Anketi, Ders Değerlendirme Anketi, …),
+  // in Title Case for the English line.
+  const titleOf = (item: typeof edition) => {
+    const title = (lang: "tr" | "en") => localize<Messages>(eventContent(item).messages, lang).survey.title;
+    const en = title("en").toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+    return { tr: title("tr").toLocaleUpperCase("tr"), en };
+  };
   const displayName = (item: typeof edition) =>
     item.label ? `${item.eventName || item.event.name} · ${item.label}` : item.eventName || item.event.name;
 
@@ -29,7 +38,7 @@ export default async function QrPage() {
         description="Okutulduğunda bu anketin sayfasını açan QR kod. Salona asmak veya slayta koymak için PNG olarak indirin."
       />
       {path ? (
-        <QrCard url={`${siteUrl}${path}`} name={displayName(edition)} fileName={editionFileSlug(edition)} />
+        <QrCard url={`${siteUrl}${path}`} name={displayName(edition)} title={titleOf(edition)} fileName={editionFileSlug(edition)} />
       ) : (
         <Card>
           <p className="text-sm text-ink">
@@ -60,7 +69,7 @@ export default async function QrPage() {
                   <h3 className="font-extrabold text-ink">{editionLabel(full)}</h3>
                   <Badge tone={sibling.isOpen ? "green" : "gray"}>{sibling.isOpen ? "Açık" : "Kapalı"}</Badge>
                 </div>
-                <QrCard url={`${siteUrl}${siblingPath}`} name={displayName(full)} fileName={editionFileSlug(full)} />
+                <QrCard url={`${siteUrl}${siblingPath}`} name={displayName(full)} title={titleOf(full)} fileName={editionFileSlug(full)} />
               </div>
             );
           })}
