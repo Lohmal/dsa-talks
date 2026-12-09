@@ -4,7 +4,8 @@ import SurveyView from "@/components/survey/SurveyView";
 import type { SurveyProps } from "@/components/survey/types";
 import { eventDefaults } from "@/content/event";
 import { certificatesOn, conferenceContent, editionPath, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
-import { getQuestions, getSurveyState } from "@/lib/survey";
+import { getQuestions, getScales, getSections, getSurveyState } from "@/lib/survey";
+import { scaleById } from "@/lib/scales";
 import { normalizeCondition } from "@/lib/conditions";
 import { formatRange } from "@/lib/time";
 import { sessionTalks, speakerNames, type TalkData } from "@/lib/talks";
@@ -31,7 +32,12 @@ function frameOf(edition: EditionWithEvent) {
 // form is open is decided per request (admin switch, mode and speaker time windows).
 export default async function SurveyPage({ edition }: { edition: EditionWithEvent }) {
   await connection();
-  const [state, questions] = await Promise.all([getSurveyState(edition), getQuestions(edition.id)]);
+  const [state, questions, sections, scales] = await Promise.all([
+    getSurveyState(edition),
+    getQuestions(edition.id),
+    getSections(edition.id),
+    getScales(),
+  ]);
   let props: SurveyProps;
 
   if (state.status === "closed") {
@@ -45,6 +51,21 @@ export default async function SurveyPage({ edition }: { edition: EditionWithEven
   } else {
     const { settings, session } = state;
     const talks = session ? sessionTalks(session) : [];
+    const ids = new Set(questions.map((q) => q.id));
+    const known = new Set(sections.map((section) => section.id));
+    const shownQuestions = questions.map(({ id, type, textTr, textEn, required, options, allowOther, singleChoice, showIf, sectionId }) => ({
+      id,
+      type,
+      textTr,
+      textEn,
+      required,
+      options: options.map(({ tr, en }) => ({ tr, en })),
+      allowOther,
+      singleChoice: singleChoice === true,
+      showIf: normalizeCondition(showIf),
+      // A question of a deleted section falls back to the first, untitled part.
+      sectionId: sectionId && known.has(sectionId) ? sectionId : null,
+    }));
     props = {
       status: "open",
       editionId: edition.id,
@@ -63,17 +84,23 @@ export default async function SurveyPage({ edition }: { edition: EditionWithEven
           venue: settings.showVenue !== false,
         },
       },
-      questions: questions.map(({ id, type, textTr, textEn, required, options, allowOther, singleChoice, showIf }) => ({
-        id,
-        type,
-        textTr,
-        textEn,
-        required,
-        options: options.map(({ tr, en }) => ({ tr, en })),
-        allowOther,
-        singleChoice: singleChoice === true,
-        showIf: normalizeCondition(showIf),
-      })),
+      questions: shownQuestions,
+      // The untitled part (questions in no section) first, then the sections, each only when a
+      // question is asked in it (follow-ups are asked under their question, wherever it is).
+      sections: [
+        { id: null, title: null, description: null, scaleId: null },
+        ...sections.map((section) => ({
+          id: section.id,
+          title: { tr: section.titleTr, en: section.titleEn },
+          description: section.descriptionTr ? { tr: section.descriptionTr, en: section.descriptionEn || section.descriptionTr } : null,
+          scaleId: section.scaleId,
+        })),
+      ]
+        .filter((section) => shownQuestions.some((q) => q.sectionId === section.id && !(q.showIf && ids.has(q.showIf.questionId))))
+        .map(({ scaleId, ...section }) => {
+          const { hint, points } = scaleById(scales, scaleId);
+          return { ...section, scale: { hint, points } };
+        }),
       anonymous: settings.anonymous === true,
       domains: emailDomains(settings),
     };

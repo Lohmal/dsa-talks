@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getQuestions, GRACE_MS, tidyName } from "@/lib/survey";
+import { getQuestionScales, getQuestions, GRACE_MS, tidyName } from "@/lib/survey";
 import { getEdition } from "@/lib/editions";
 import { formatDate } from "@/lib/time";
 import { newCertificateNo, newCertificateToken } from "@/lib/certificates";
@@ -63,7 +63,7 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
       for (const issue of parsed.error.issues) fields.push(String(issue.path[0]));
     }
 
-    const questions = await getQuestions(settings.id);
+    const [questions, scales] = await Promise.all([getQuestions(settings.id), getQuestionScales(settings.id)]);
 
     // First read all submitted values so conditional visibility can be evaluated consistently
     // against parent answers (including chained conditions).
@@ -71,13 +71,15 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
       const raw = formData.get(`q_${question.id}`);
       const base = { questionId: question.id, type: question.type, textTr: question.textTr, textEn: question.textEn };
       if (question.type === "RATING") {
+        // On the scale of the question's section; the answer keeps its size.
+        const points = scales.get(question.id)?.points.length ?? 5;
         const rating = Number(raw);
-        const valid = Number.isInteger(rating) && rating >= 1 && rating <= 5;
+        const valid = Number.isInteger(rating) && rating >= 1 && rating <= points;
         return {
           question,
           valid,
           live: { rating: valid ? rating : null } as LiveAnswer,
-          answer: { ...base, rating: valid ? rating : null, text: null, choices: [] },
+          answer: { ...base, rating: valid ? rating : null, text: null, choices: [], scale: points },
         };
       }
       if (question.type === "CHOICE") {

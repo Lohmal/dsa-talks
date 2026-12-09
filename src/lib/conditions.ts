@@ -1,3 +1,5 @@
+import { MAX_POINTS } from "./scales";
+
 // Shared condition evaluation for conditional (branching) survey questions.
 // Used on the client (live show/hide) and on the server (validation & answer storage).
 
@@ -31,7 +33,7 @@ type RawCondition = {
 
 export function normalizeCondition(raw: RawCondition | null | undefined): QuestionConditionData | null {
   if (!raw?.questionId) return null;
-  const ratings = [...new Set((raw.ratings ?? []).filter((n) => Number.isInteger(n) && n >= 1 && n <= 5))].sort((a, b) => b - a);
+  const ratings = [...new Set((raw.ratings ?? []).filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_POINTS))].sort((a, b) => b - a);
   const choices = [...new Set((raw.choices ?? []).map((c) => c.trim()).filter(Boolean))];
   const other = raw.other === true;
   if (!ratings.length && !choices.length && !other) return null;

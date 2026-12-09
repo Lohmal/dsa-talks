@@ -188,6 +188,10 @@
     "backHome": "{event} sayfasına dön",
     "multiHint": "Birden fazla seçebilirsiniz.",
     "singleHint": "Bir seçenek işaretleyin.",
+    "stepNext": "İleri",
+    "stepBack": "Geri",
+    "stepProgress": "Bölüm {n} / {total}",
+    "stepIncomplete": "Bu bölümdeki zorunlu soruların hepsini yanıtlayın, sonra ilerleyin.",
     "otherLabel": "Diğer konular",
     "otherPlaceholder": "Görmek istediğiniz başka konular varsa yazın…",
     "noCertificate": {

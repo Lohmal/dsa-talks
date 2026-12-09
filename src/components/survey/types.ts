@@ -14,6 +14,16 @@ export type SurveyQuestion = {
   allowOther: boolean; // CHOICE
   singleChoice: boolean; // CHOICE: radio instead of checkboxes
   showIf: QuestionConditionData | null; // conditional visibility
+  sectionId: string | null; // its part of the survey; null: the first, untitled part
+};
+
+// A part of the survey, shown as its own page when there are several. id null: the questions in no
+// section (first, untitled). scale: what its rating questions are answered on, lowest point first.
+export type SurveySection = {
+  id: string | null;
+  title: Bilingual | null;
+  description: Bilingual | null;
+  scale: { hint: Bilingual; points: Bilingual[] };
 };
 
 export type SurveyTalk = { speaker: string; title: Bilingual };
@@ -37,6 +47,7 @@ export type SurveyProps =
       sessionId: string | null;
       info: SurveyInfo;
       questions: SurveyQuestion[];
+      sections: SurveySection[]; // in order; only those with questions
       anonymous: boolean; // no name asked, the e-mail is not kept as it is
       domains: string[]; // accepted e-mail domains; empty: every address
     };

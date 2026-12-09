@@ -6,6 +6,7 @@ import { ActionForm, SubmitButton, useOnFormReset, type FormAction } from "./for
 import { Field, buttonClass, inputClass } from "./ui";
 import Select from "./Select";
 import { descendantIds, type QuestionConditionData } from "@/lib/conditions";
+import { DEFAULT_SCALE, valuesOf } from "@/lib/scales";
 
 type QuestionType = "RATING" | "TEXT" | "CHOICE";
 
@@ -20,23 +21,20 @@ export type EditableQuestion = {
   allowOther: boolean;
   singleChoice: boolean;
   showIf: QuestionConditionData | null;
+  sectionId: string | null; // null: the first, untitled part
 };
 
+// A section of the survey as the form needs it: its title and the Turkish names of its scale's
+// points, from 1 up.
+export type FormSection = { id: string; title: string; scaleName: string; points: string[] };
+
 const TYPES = [
-  { value: "RATING", label: "5’li puan", hint: "Kesinlikle katılıyorum … Kesinlikle katılmıyorum" },
+  { value: "RATING", label: "Puanlı soru", hint: "Bölümünün puan ölçeğiyle (ör. Kesinlikle katılmıyorum … Kesinlikle katılıyorum)" },
   { value: "CHOICE", label: "Seçenekli soru", hint: "Tek seçim (Evet/Hayır gibi) veya çoklu seçim, isteğe bağlı “Diğer” alanı" },
   { value: "TEXT", label: "Yazılı cevap", hint: "Serbest metin" },
 ];
 
-const RATING_LABELS: Record<number, string> = {
-  5: "Kesinlikle katılıyorum",
-  4: "Katılıyorum",
-  3: "Kararsızım",
-  2: "Katılmıyorum",
-  1: "Kesinlikle katılmıyorum",
-};
-
-const RATINGS = [5, 4, 3, 2, 1] as const;
+const DEFAULT_POINTS = DEFAULT_SCALE.points.map((p) => p.tr);
 
 const truncate = (text: string, max = 72) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -47,13 +45,19 @@ export default function QuestionForm({
   action,
   question,
   candidates,
+  sections,
   submit,
 }: {
   action: FormAction;
   question?: EditableQuestion;
   candidates: EditableQuestion[];
+  sections: FormSection[];
   submit: string;
 }) {
+  // A new question goes into the last section by default (questions are usually added in order).
+  const startSection = () => (question ? (question.sectionId ?? "") : (sections.at(-1)?.id ?? ""));
+  const [sectionId, setSectionId] = useState(startSection);
+  const pointsOf = (id: string | null) => sections.find((section) => section.id === id)?.points ?? DEFAULT_POINTS;
   const [type, setType] = useState<QuestionType>(question?.type ?? "RATING");
   const [parentId, setParentId] = useState<string>(question?.showIf?.questionId ?? "");
   const [selectedRatings, setSelectedRatings] = useState<number[]>(question?.showIf?.ratings ?? []);
@@ -69,6 +73,7 @@ export default function QuestionForm({
   const [allowOther, setAllowOther] = useState(question?.allowOther ?? false);
   // A form is reset after saving; the parts kept here follow it.
   const root = useOnFormReset<HTMLDivElement>(() => {
+    setSectionId(startSection());
     setType(question?.type ?? "RATING");
     setRows(startRows());
     setTextTr(question?.textTr ?? "");
@@ -78,7 +83,7 @@ export default function QuestionForm({
     setSelectedRatings(question?.showIf?.ratings ?? []);
     setSelectedChoices(question?.showIf?.choices ?? []);
     setOtherTrigger(question?.showIf?.other ?? false);
-  }, [question]);
+  }, [question, sections]);
   const setRow = (key: number, part: "tr" | "en", value: string) =>
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, [part]: value } : row)));
   const addRow = () => setRows((prev) => [...prev, { key: Math.max(-1, ...prev.map((r) => r.key)) + 1, tr: "", en: "" }]);
@@ -93,7 +98,7 @@ export default function QuestionForm({
     ...eligibleParents.map((q) => ({
       value: q.id,
       label: `${q.number}. ${truncate(q.textTr)}`,
-      hint: q.type === "RATING" ? "5’li puan" : q.singleChoice ? "Tek seçim" : "Çoklu seçim",
+      hint: q.type === "RATING" ? `${pointsOf(q.sectionId).length}’li puan` : q.singleChoice ? "Tek seçim" : "Çoklu seçim",
     })),
   ];
 
@@ -133,6 +138,22 @@ export default function QuestionForm({
         <Field label="Soru (EN)" hint="Boş bırakılırsa Türkçe metin kullanılır.">
           <textarea name="textEn" rows={2} defaultValue={question?.textEn} className={inputClass} />
         </Field>
+        {sections.length > 0 && (
+          <div className="sm:col-span-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted">Soru bölümü</span>
+            <Select
+              label="Soru bölümü"
+              name="sectionId"
+              options={[
+                { value: "", label: "Bölümsüz (ilk sayfa)", hint: `${DEFAULT_SCALE.name} ölçeği` },
+                ...sections.map((section) => ({ value: section.id, label: section.title, hint: `${section.scaleName} ölçeği` })),
+              ]}
+              value={sectionId}
+              onChange={setSectionId}
+              className="mt-1.5"
+            />
+          </div>
+        )}
         <div>
           <span className="text-xs font-bold uppercase tracking-wider text-muted">Soru tipi</span>
           <Select
@@ -233,12 +254,13 @@ export default function QuestionForm({
               <div className="mt-3">
                 <p className="text-xs font-bold text-ink">Hangi puanlar seçilirse bu soru görünsün?</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {RATINGS.map((score) => {
+                  {valuesOf(pointsOf(parent.sectionId).length).map((score) => {
                     const checked = selectedRatings.includes(score);
+                    const name = pointsOf(parent.sectionId)[score - 1];
                     return (
                       <label
                         key={score}
-                        title={RATING_LABELS[score]}
+                        title={name}
                         className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold ring-1 transition ${
                           checked ? "bg-ink text-white ring-ink" : "bg-white text-ink ring-line hover:ring-ink/40"
                         }`}
@@ -252,7 +274,7 @@ export default function QuestionForm({
                           className="sr-only"
                         />
                         <span className="tabular-nums">{score}</span>
-                        <span className={checked ? "text-white/80" : "text-muted"}>{RATING_LABELS[score]}</span>
+                        <span className={checked ? "text-white/80" : "text-muted"}>{name}</span>
                       </label>
                     );
                   })}
@@ -314,9 +336,10 @@ export default function QuestionForm({
         <p className="mt-2 font-bold text-ink">{textTr || "Soru metni"}</p>
         <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-ink">
           {type === "RATING" &&
-            RATINGS.map((score) => (
-              <span key={score} className="rounded-xl px-3 py-2 ring-1 ring-line">
-                {RATING_LABELS[score]}
+            valuesOf(pointsOf(sectionId || null).length).map((score) => (
+              <span key={score} className="inline-flex items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-line">
+                <span className="font-black tabular-nums">{score}</span>
+                {pointsOf(sectionId || null)[score - 1]}
               </span>
             ))}
           {type === "CHOICE" &&

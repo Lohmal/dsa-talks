@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import type { Edition, SurveySession } from "@prisma/client";
 import { db } from "./db";
+import { DEFAULT_SCALE, scaleById, toScale } from "./scales";
 
 // A form opened inside a speaker window can still be sent this long after the window ends,
 // so nobody loses their answers while finishing the last questions.
@@ -31,6 +32,22 @@ export async function getSurveyState(edition: Edition, now = new Date()): Promis
 export const getQuestions = cache((editionId: string) =>
   db.question.findMany({ where: { editionId }, orderBy: { order: "asc" } }),
 );
+
+export const getSections = cache((editionId: string) =>
+  db.section.findMany({ where: { editionId }, orderBy: { order: "asc" } }),
+);
+
+// Every saved scale (a handful), as plain data; the built-in one is not stored.
+export const getScales = cache(async () =>
+  (await db.ratingScale.findMany({ orderBy: { createdAt: "asc" } })).map(toScale),
+);
+
+// The scale each rating question of a year is answered on (through its section).
+export const getQuestionScales = cache(async (editionId: string) => {
+  const [questions, sections, scales] = await Promise.all([getQuestions(editionId), getSections(editionId), getScales()]);
+  const scaleOfSection = new Map(sections.map((section) => [section.id, scaleById(scales, section.scaleId)]));
+  return new Map(questions.map((q) => [q.id, (q.sectionId && scaleOfSection.get(q.sectionId)) || DEFAULT_SCALE]));
+});
 
 // "volkan KIVANÇ" → "Volkan Kıvanç": words typed all in lower or upper case get a capital
 // first letter; words with their own mixed casing (e.g. "McDonald") are kept as typed.

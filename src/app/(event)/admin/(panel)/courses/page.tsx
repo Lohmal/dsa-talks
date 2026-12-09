@@ -3,7 +3,8 @@ import { BarChart3 } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { listDepartments, visibleEvents } from "@/lib/editions";
-import { getQuestions } from "@/lib/survey";
+import { getQuestionScales, getQuestions } from "@/lib/survey";
+import { DEFAULT_SCALE, toFive } from "@/lib/scales";
 import { overallAverage, ratingStats, type QuestionStat } from "@/lib/stats";
 import { AverageChart, DistributionChart } from "@/components/admin/Charts";
 import { Badge, Card, PageHeader } from "@/components/admin/ui";
@@ -46,11 +47,12 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
       events.filter((event) => !pickedCourses.length || pickedCourses.includes(event.id)).flatMap((event) => {
         const matched = inYear(event).filter((e) => !pickedKinds.length || pickedKinds.includes(kindOf(e)));
         return matched.map(async (edition) => {
-          const [responses, questions] = await Promise.all([
+          const [responses, questions, scales] = await Promise.all([
             db.response.findMany({ where: { editionId: edition.id }, select: { answers: true } }),
             getQuestions(edition.id),
+            getQuestionScales(edition.id),
           ]);
-          const stats = ratingStats(responses, questions);
+          const stats = ratingStats(responses, questions, scales);
           const displayName = edition.label ? `${event.name} · ${edition.label}` : event.name;
           return { event, edition, displayName, responses: responses.length, stats, average: overallAverage(stats) };
         });
@@ -58,23 +60,28 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
     )
   );
 
-  // One bar per course survey: its overall average and all its ratings together.
+  // One bar per course survey: its overall average (other scales put on 1…5) and, for the spread,
+  // the answers of its 5-point questions together.
   const perCourse: QuestionStat[] = courses.map((course) => {
-    const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    for (const stat of course.stats) for (const score of [1, 2, 3, 4, 5] as const) distribution[score] += stat.distribution[score];
+    const distribution = [0, 0, 0, 0, 0];
+    for (const stat of course.stats) if (stat.points === 5) stat.distribution.forEach((n, i) => (distribution[i] += n));
     return {
       questionId: course.edition.id,
       text: course.displayName,
       average: course.average,
       count: course.stats.reduce((n, stat) => n + stat.count, 0),
+      points: 5,
+      labels: DEFAULT_SCALE.points.map((p) => p.tr),
       distribution,
     };
   });
+  const spread = perCourse.map((course) => ({ ...course, count: course.distribution.reduce((a, b) => a + b, 0) }));
 
   // Rating questions of all courses, matched by text, in the order they first appear.
   const questionTexts = [...new Set(courses.flatMap((course) => course.stats.map((stat) => stat.text)))];
   const cell = (stats: QuestionStat[], text: string) => stats.find((stat) => stat.text === text);
   const tone = (average: number) =>
+    // On 1…5 whatever the scale.
     average >= 4 ? "bg-emerald-50 text-emerald-700" : average >= 3 ? "bg-amber-50 text-amber-700" : "bg-brand/10 text-brand";
 
   return (
@@ -126,11 +133,14 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
       ) : (
         <>
           <div className="grid gap-6 xl:grid-cols-2">
-            <Card title="Ders bazında ortalama" description="Her dersin bütün puanlı sorularının 5 üzerinden ortalaması">
+            <Card
+              title="Ders bazında ortalama"
+              description="Her dersin bütün puanlı sorularının 5 üzerinden ortalaması (başka ölçekteki sorular 5’e çevrilir)"
+            >
               <AverageChart stats={perCourse} unit="puan" />
             </Card>
-            <Card title="Puan dağılımı" description="Her derste verilen bütün puanların oranı">
-              <DistributionChart stats={perCourse} unit="puan" />
+            <Card title="Puan dağılımı" description="Her derste 5’li ölçekteki sorulara verilen puanların oranı">
+              <DistributionChart stats={spread} unit="puan" />
             </Card>
           </div>
 
@@ -178,7 +188,7 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
           {questionTexts.length > 0 && (
             <Card
               title="Soru bazında karşılaştırma"
-              description="Her puanlı sorunun derslerdeki ortalaması (5 üzerinden). Aynı metinli sorular eşleştirilir; o soru dersin anketinde yoksa “–”."
+              description="Her puanlı sorunun derslerdeki ortalaması, kendi ölçeği üzerinden. Aynı metinli sorular eşleştirilir; o soru dersin anketinde yoksa “–”."
               padded={false}
             >
               <TopScroll>
@@ -204,9 +214,10 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
                               {stat?.average != null ? (
                                 <span
                                   title={`${stat.count} yanıt`}
-                                  className={`inline-block min-w-12 rounded-lg px-2 py-1 font-bold ${tone(stat.average)}`}
+                                  className={`inline-block min-w-12 rounded-lg px-2 py-1 font-bold ${tone(toFive(stat.average, stat.points))}`}
                                 >
                                   {stat.average.toFixed(2)}
+                                  {stat.points !== 5 && <span className="font-medium opacity-70"> / {stat.points}</span>}
                                 </span>
                               ) : (
                                 <span className="text-muted">–</span>

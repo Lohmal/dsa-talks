@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/admin";
 import { adminEdition, editionFileSlug, editionLabel } from "@/lib/editions";
 import { ArrowRight, CircleDot, Mail, MessageSquareText, Star } from "lucide-react";
 import { db } from "@/lib/db";
-import { getQuestions, getSurveyState } from "@/lib/survey";
+import { getQuestions, getQuestionScales, getSurveyState } from "@/lib/survey";
 import { choiceStats, countSince, overallAverage, ratingStats, responseAverage, scopeLabel, scopeWhere } from "@/lib/stats";
 import { sessionTalks, speakerNames, talkTitles } from "@/lib/talks";
 import { readScope, scopeSelectOptions } from "@/lib/scopes";
@@ -19,15 +19,16 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
   await requireAdmin();
   const edition = await adminEdition();
   const scope = readScope((await searchParams).scope);
-  const [state, questions, responses, sessions, options] = await Promise.all([
+  const [state, questions, responses, sessions, options, scales] = await Promise.all([
     getSurveyState(edition),
     getQuestions(edition.id),
     db.response.findMany({ where: scopeWhere(edition.id, scope), orderBy: { createdAt: "desc" } }),
     db.surveySession.findMany({ where: { editionId: edition.id }, orderBy: { startsAt: "asc" } }),
     scopeSelectOptions(edition.id),
+    getQuestionScales(edition.id),
   ]);
 
-  const stats = ratingStats(responses, questions);
+  const stats = ratingStats(responses, questions, scales);
   const choices = choiceStats(responses, questions);
   const average = overallAverage(stats);
   const sent = responses.filter((r) => r.emailStatus === "sent").length;
@@ -39,7 +40,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
 
   const bySession = sessions.map((session) => {
     const own = responses.filter((r) => r.sessionId === session.id);
-    return { session, count: own.length, average: overallAverage(ratingStats(own, questions)) };
+    return { session, count: own.length, average: overallAverage(ratingStats(own, questions, scales)) };
   });
 
   return (

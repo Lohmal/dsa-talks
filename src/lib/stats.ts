@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma, Question, Response } from "@prisma/client";
 import { db } from "./db";
 import { responseTalks, speakerNames, talkTitles } from "./talks";
+import { DEFAULT_SCALE, toFive, type Scale } from "./scales";
 
 // Which responses of a year an admin page, chart or Excel export looks at:
 // "all", "event" (EVENT mode) or a speaker window id.
@@ -21,35 +22,49 @@ export async function scopeOptions(editionId: string) {
   return { sessions, eventCount };
 }
 
+// points: how many points its scale has; labels: their Turkish names from 1 up (numbers only for
+// a deleted question answered on another scale); distribution[i]: how many gave i + 1.
 export type QuestionStat = {
   questionId: string;
   text: string;
   average: number | null;
   count: number;
-  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+  points: number;
+  labels: string[];
+  distribution: number[];
 };
 
-// Averages and 5…1 counts per rating question. Questions that were deleted after people
-// answered them still appear (with the text they had), after the current ones.
-export function ratingStats(responses: Pick<Response, "answers">[], questions: Question[]): QuestionStat[] {
+// Averages and counts per rating question, on each question's own scale. Questions that were
+// deleted after people answered them still appear (with the text they had), after the current ones.
+export function ratingStats(
+  responses: Pick<Response, "answers">[],
+  questions: Question[],
+  scales: Map<string, Scale> = new Map(),
+): QuestionStat[] {
   const stats = new Map<string, QuestionStat & { sum: number }>();
-  const ensure = (questionId: string, text: string) => {
+  const ensure = (questionId: string, text: string, points: number) => {
     let stat = stats.get(questionId);
     if (!stat) {
-      stat = { questionId, text, average: null, count: 0, sum: 0, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
+      const scale = scales.get(questionId) ?? DEFAULT_SCALE;
+      const labels = scale.points.length === points ? scale.points.map((p) => p.tr) : Array.from({ length: points }, (_, i) => String(i + 1));
+      stat = { questionId, text, average: null, count: 0, sum: 0, points, labels, distribution: Array(points).fill(0) };
       stats.set(questionId, stat);
     }
     return stat;
   };
 
-  for (const question of questions) if (question.type === "RATING") ensure(question.id, question.textTr);
+  for (const question of questions) {
+    if (question.type === "RATING") ensure(question.id, question.textTr, (scales.get(question.id) ?? DEFAULT_SCALE).points.length);
+  }
   for (const response of responses) {
     for (const answer of response.answers) {
       if (answer.type !== "RATING" || !answer.rating) continue;
-      const stat = ensure(answer.questionId, answer.textTr);
+      const stat = ensure(answer.questionId, answer.textTr, answer.scale ?? 5);
+      // An answer given before its scale was changed to fewer points is left out of the counts.
+      if (answer.rating > stat.points) continue;
       stat.count += 1;
       stat.sum += answer.rating;
-      stat.distribution[answer.rating as 1 | 2 | 3 | 4 | 5] += 1;
+      stat.distribution[answer.rating - 1] += 1;
     }
   }
 
@@ -58,18 +73,21 @@ export function ratingStats(responses: Pick<Response, "answers">[], questions: Q
     .map(({ sum, ...stat }) => ({ ...stat, average: stat.count ? sum / stat.count : null }));
 }
 
-// Mean of all ratings in one response, for lists.
+// Mean of all ratings in one response, for lists; answers on other scales are put on 1…5 first.
 export function responseAverage(response: Pick<Response, "answers">) {
-  const ratings = response.answers.map((answer) => answer.rating).filter((rating): rating is number => !!rating);
+  const ratings = response.answers
+    .filter((answer) => answer.rating)
+    .map((answer) => toFive(answer.rating as number, answer.scale ?? 5));
   return ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null;
 }
 
+// The mean of every rating of these questions, on 1…5.
 export function overallAverage(stats: QuestionStat[]) {
   let sum = 0;
   let count = 0;
   for (const stat of stats) {
     if (stat.average === null) continue;
-    sum += stat.average * stat.count;
+    sum += toFive(stat.average, stat.points) * stat.count;
     count += stat.count;
   }
   return count ? sum / count : null;

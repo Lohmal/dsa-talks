@@ -19,6 +19,9 @@ const SURVEY_ONLY_LABELS = { "messages.meta": "Anket adı" };
 // stay saved as they are; only what the survey page, its certificate and e-mail use remains: the
 // name, the survey, KVKK, cookie, certificate and mail texts, the logos, e-mail and KVKK links.
 // (The certificate check page, /dogrula, shows the DSATalks texts, so "verify" goes too.)
+// The rating scale texts are set per section on Sorular now (Puan ölçekleri), not here.
+const SCALE_HIDDEN = ["messages.survey.scale", "messages.survey.scaleHint"];
+
 const SURVEY_ONLY_HIDDEN = [
   ...["speakers", "committees", "album", "sponsors"],
   ...["nav", "hero", "info", "about", "speakers", "program", "venue", "footer", "committees", "album", "sponsors", "verify"].map(
@@ -60,7 +63,7 @@ export default async function ContentPage() {
         initial={JSON.parse(JSON.stringify(content))}
         defaults={JSON.parse(JSON.stringify(defaults))}
         pageLabels={pageLabels as Record<string, string>}
-        hidden={edition.event.surveyOnly ? SURVEY_ONLY_HIDDEN : []}
+        hidden={[...SCALE_HIDDEN, ...(edition.event.surveyOnly ? SURVEY_ONLY_HIDDEN : [])]}
         labels={edition.event.surveyOnly ? SURVEY_ONLY_LABELS : undefined}
         saveAction={saveContent}
       />

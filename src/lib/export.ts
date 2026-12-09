@@ -2,7 +2,7 @@ import "server-only";
 import ExcelJS from "exceljs";
 import type { QuestionType } from "@prisma/client";
 import { db } from "./db";
-import { getQuestions } from "./survey";
+import { getQuestionScales, getQuestions } from "./survey";
 import { choiceStats, ratingStats, responseAverage, scopeLabel, scopeWhere } from "./stats";
 import { formatDateTime, formatRange } from "./time";
 
@@ -11,10 +11,13 @@ const RED = "FFD7182A";
 
 // The Excel file behind “Excel olarak indir”: every response of a year plus a summary sheet.
 export async function buildResponsesWorkbook(editionId: string, scope: string) {
-  const [responses, questions] = await Promise.all([
+  const [responses, questions, scales] = await Promise.all([
     db.response.findMany({ where: scopeWhere(editionId, scope), orderBy: { createdAt: "asc" } }),
     getQuestions(editionId),
+    getQuestionScales(editionId),
   ]);
+  const stats = ratingStats(responses, questions, scales);
+  const pointsOf = new Map(stats.map((stat) => [stat.questionId, stat.points]));
 
   // Columns: current questions in their order, then questions that were deleted later.
   const columns = new Map<string, { text: string; type: QuestionType }>();
@@ -39,9 +42,9 @@ export async function buildResponsesWorkbook(editionId: string, scope: string) {
     { header: "Sertifika No", key: "certificateNo", width: 20 },
     { header: "E-posta durumu", key: "emailStatus", width: 16 },
     { header: "Form dili", key: "locale", width: 10 },
-    { header: "Ortalama", key: "average", width: 11 },
+    { header: "Ortalama (5 üzerinden)", key: "average", width: 11 },
     ...questionColumns.map(([id, q], index) => ({
-      header: `${index + 1}. ${q.text}`,
+      header: `${index + 1}. ${q.text}${q.type === "RATING" ? ` (1–${pointsOf.get(id) ?? 5})` : ""}`,
       key: `q_${id}`,
       width: q.type === "RATING" ? 16 : q.type === "CHOICE" ? 50 : 60,
     })),
@@ -80,28 +83,26 @@ export async function buildResponsesWorkbook(editionId: string, scope: string) {
     row.alignment = { vertical: "top", wrapText: true };
   });
 
-  // Sheet 2 – averages and the 5…1 distribution per rating question.
+  // Sheet 2 – average and how many gave each point, per rating question on its own scale
+  // (the highest point first; the scale's names in the last column).
   const summary = workbook.addWorksheet("Özet");
+  const most = Math.max(5, ...stats.map((stat) => stat.points));
   summary.columns = [
     { header: "Soru", key: "text", width: 60 },
+    { header: "Ölçek", key: "points", width: 8 },
     { header: "Ortalama", key: "average", width: 12 },
     { header: "Yanıt", key: "count", width: 10 },
-    { header: "5 Kesinlikle katılıyorum", key: "r5", width: 14 },
-    { header: "4 Katılıyorum", key: "r4", width: 14 },
-    { header: "3 Kararsızım", key: "r3", width: 14 },
-    { header: "2 Katılmıyorum", key: "r2", width: 14 },
-    { header: "1 Kesinlikle katılmıyorum", key: "r1", width: 14 },
+    ...Array.from({ length: most }, (_, i) => ({ header: `${most - i} puan`, key: `r${most - i}`, width: 10 })),
+    { header: "Puanların adları", key: "labels", width: 60 },
   ];
-  for (const stat of ratingStats(responses, questions)) {
+  for (const stat of stats) {
     summary.addRow({
       text: stat.text,
+      points: `1–${stat.points}`,
       average: stat.average === null ? null : Math.round(stat.average * 100) / 100,
       count: stat.count,
-      r5: stat.distribution[5],
-      r4: stat.distribution[4],
-      r3: stat.distribution[3],
-      r2: stat.distribution[2],
-      r1: stat.distribution[1],
+      ...Object.fromEntries(stat.distribution.map((n, i) => [`r${i + 1}`, n])),
+      labels: stat.labels.map((label, i) => `${i + 1} = ${label}`).join("; "),
     });
   }
   styleHeader(summary.getRow(1));

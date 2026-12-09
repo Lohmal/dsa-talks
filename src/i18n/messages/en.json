@@ -188,6 +188,10 @@
     "backHome": "Back to the {event} page",
     "multiHint": "You can choose more than one.",
     "singleHint": "Choose one option.",
+    "stepNext": "Next",
+    "stepBack": "Back",
+    "stepProgress": "Part {n} of {total}",
+    "stepIncomplete": "Please answer all required questions in this part before moving on.",
     "otherLabel": "Other topics",
     "otherPlaceholder": "Write any other topics you would like to see…",
     "noCertificate": {

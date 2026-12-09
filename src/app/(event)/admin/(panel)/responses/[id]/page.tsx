@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Mail, Trash2 } from "lucide-react";
 import { db } from "@/lib/db";
 import { responseAverage, scopeLabel } from "@/lib/stats";
+import { getQuestionScales } from "@/lib/survey";
 import { formatDateTime, formatRange } from "@/lib/time";
 import { Badge, Card, PageHeader, buttonClass } from "@/components/admin/ui";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
@@ -13,13 +14,6 @@ import DownloadButton from "@/components/admin/DownloadButton";
 
 export const metadata = { title: "Yanıt" };
 
-const RATING_LABEL: Record<number, string> = {
-  5: "Kesinlikle katılıyorum",
-  4: "Katılıyorum",
-  3: "Ne katılıyorum ne katılmıyorum",
-  2: "Katılmıyorum",
-  1: "Kesinlikle katılmıyorum",
-};
 
 export default async function ResponsePage({ params }: PageProps<"/admin/responses/[id]">) {
   await requireAdmin();
@@ -29,6 +23,12 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
   const edition = response && (await visibleEdition(response.editionId));
   if (!response || !edition) notFound();
   const certificates = !!edition && certificatesOn(edition);
+  // The names of the points, from the question's scale while it still has as many points.
+  const scales = await getQuestionScales(response.editionId);
+  const pointName = (questionId: string, points: number, rating: number) => {
+    const scale = scales.get(questionId);
+    return scale && scale.points.length === points ? scale.points[rating - 1]?.tr : undefined;
+  };
 
   const avg = responseAverage(response);
   const certificate = `/api/certificate/${response.certificateToken}`;
@@ -78,15 +78,19 @@ export default async function ResponsePage({ params }: PageProps<"/admin/respons
                 {answer.type === "RATING" ? (
                   <p className="mt-2 flex items-center gap-3 text-sm">
                     <span className="flex gap-1">
-                      {[1, 2, 3, 4, 5].map((n) => (
+                      {Array.from({ length: answer.scale ?? 5 }, (_, i) => i + 1).map((n) => (
                         <span
                           key={n}
                           className={`h-2 w-6 rounded-full ${answer.rating && n <= answer.rating ? "bg-ink" : "bg-line"}`}
                         />
                       ))}
                     </span>
-                    <span className="font-bold text-ink">{answer.rating ?? "–"}</span>
-                    <span className="text-muted">{answer.rating ? RATING_LABEL[answer.rating] : "Yanıtlanmadı"}</span>
+                    <span className="font-bold text-ink">
+                      {answer.rating ?? "–"} <span className="font-medium text-muted">/ {answer.scale ?? 5}</span>
+                    </span>
+                    <span className="text-muted">
+                      {answer.rating ? pointName(answer.questionId, answer.scale ?? 5, answer.rating) : "Yanıtlanmadı"}
+                    </span>
                   </p>
                 ) : answer.type === "CHOICE" ? (
                   <div className="mt-2">

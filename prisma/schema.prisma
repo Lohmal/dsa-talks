@@ -17,7 +17,7 @@ enum SurveyMode {
 }
 
 enum QuestionType {
-  RATING // 5 = strongly agree … 1 = strongly disagree
+  RATING // 1 … N on the scale of the question's section (default: 5 = strongly agree … 1 = strongly disagree)
   TEXT
   CHOICE // pick any number of options, optionally plus a free-text "other"
 }
@@ -56,7 +56,7 @@ type ChoiceOption {
 // Show a question only when an earlier question received one of these answers.
 type QuestionCondition {
   questionId String   @db.ObjectId
-  ratings    Int[] // RATING: scores (1–5) that reveal this question
+  ratings    Int[] // RATING: scores (1…N of the parent's scale) that reveal this question
   choices    String[] // CHOICE: TR texts of the options that reveal this question
   other      Boolean? // CHOICE: reveal when the free-text "other" field is filled in
 }
@@ -204,6 +204,7 @@ model Question {
   allowOther   Boolean            @default(false) // CHOICE only: adds a free-text "other" field
   singleChoice Boolean? // CHOICE only: true = pick one (radio), unset/false = pick any (checkboxes)
   showIf       QuestionCondition? // shown only when the referenced question matches
+  sectionId    String?            @db.ObjectId // its section (page) of the survey; unset: the first, untitled part
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
 
@@ -220,6 +221,7 @@ type Answer {
   rating     Int?
   text       String? // TEXT answer, or the "other" field of a CHOICE question
   choices    ChoiceOption[] // CHOICE: the options that were ticked
+  scale      Int? // RATING: how many points the scale had when answered (unset: 5)
 }
 
 model Response {
@@ -255,4 +257,33 @@ model Response {
   @@index([editionId, createdAt])
   @@index([sessionId])
   @@index([emailStatus])
+}
+
+// A part of a survey shown as its own page ("Soru bölümü" in the panel), e.g. "Ders İçeriğinin
+// Değerlendirilmesi". Its rating questions use its scale (unset: the built-in 5-point scale).
+model Section {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  editionId     String   @db.ObjectId
+  order         Int
+  titleTr       String
+  titleEn       String
+  descriptionTr String?
+  descriptionEn String?
+  scaleId       String?  @db.ObjectId
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([editionId, order])
+}
+
+// A rating scale saved once and chosen for any section: its points from the lowest (1) up, e.g.
+// "Hiç kazanmadım / Çok yetersiz" … "Tamamen kazandım / Çok yeterli".
+model RatingScale {
+  id        String         @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  hintTr    String
+  hintEn    String
+  points    ChoiceOption[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
 }

@@ -13,6 +13,7 @@ import type { Event } from "@prisma/client";
 import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, editionLabel, emailDomains, eventContent, getEdition, visibleEdition, type EditionWithEvent } from "@/lib/editions";
 import { accessList, canCreateIn, canDeleteEvent, canManageEvent, canManageUser, canSee, isSuper, roleOf, type Viewer } from "@/lib/access";
 import { seedQuestions } from "@/lib/bootstrap";
+import { DEFAULT_SCALE, MAX_POINTS, MIN_POINTS } from "@/lib/scales";
 import { eventDefaults } from "@/content/event";
 import { fromIstanbul } from "@/lib/time";
 import { queueCertificateMail, releaseHeldCertificates, requeueFailedMails } from "@/lib/mailQueue";
@@ -257,6 +258,12 @@ async function readQuestion(formData: FormData, editionId: string, currentId?: s
   if (new Set(options.map((o) => o.tr)).size < options.length) return { error: "Aynı seçenek iki kez yazılmış." };
   if (choice && options.length < 2) return { error: "Seçenekli soruya en az iki seçenek yazın." };
 
+  // Its section (page) of this survey; none: the first, untitled part.
+  const sectionId = text(formData, "sectionId") || null;
+  if (sectionId && !(objectId.safeParse(sectionId).success && (await db.section.count({ where: { id: sectionId, editionId } })))) {
+    return { error: "Soru bölümü bulunamadı." };
+  }
+
   // Optional condition: show this question only when another RATING/CHOICE question got one of these answers.
   const parentId = text(formData, "showIfQuestionId");
   let showIf: { questionId: string; ratings: number[]; choices: string[]; other: boolean } | null = null;
@@ -264,7 +271,7 @@ async function readQuestion(formData: FormData, editionId: string, currentId?: s
     if (!objectId.safeParse(parentId).success) return { error: "Bağlı olunan soru bulunamadı." };
     const existing = await db.question.findMany({
       where: { editionId },
-      select: { id: true, type: true, options: true, allowOther: true, showIf: true },
+      select: { id: true, type: true, options: true, allowOther: true, showIf: true, sectionId: true },
     });
     const byId = new Map(existing.map((q) => [q.id, q]));
     const parent = byId.get(parentId);
@@ -276,8 +283,9 @@ async function readQuestion(formData: FormData, editionId: string, currentId?: s
       return { error: "Sorular birbirine döngü oluşturacak şekilde bağlanamaz." };
     }
     if (parent.type === "RATING") {
+      const points = await pointsOf(parent.sectionId);
       const ratings = [
-        ...new Set(formData.getAll("showIfRatings").map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 5)),
+        ...new Set(formData.getAll("showIfRatings").map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= points)),
       ].sort((a, b) => b - a);
       if (!ratings.length) return { error: "Koşul için en az bir puan seçin." };
       showIf = { questionId: parent.id, ratings, choices: [], other: false };
@@ -305,8 +313,16 @@ async function readQuestion(formData: FormData, editionId: string, currentId?: s
       allowOther: choice && parsed.data.allowOther,
       singleChoice: choice && parsed.data.singleChoice,
       showIf,
+      sectionId,
     },
   };
+}
+
+// How many points the rating questions of a section are answered on.
+async function pointsOf(sectionId: string | null) {
+  const section = sectionId ? await db.section.findUnique({ where: { id: sectionId }, select: { scaleId: true } }) : null;
+  const scale = section?.scaleId ? await db.ratingScale.findUnique({ where: { id: section.scaleId }, select: { points: true } }) : null;
+  return scale?.points.length ?? DEFAULT_SCALE.points.length;
 }
 
 export async function createQuestion(_: ActionState, formData: FormData) {
@@ -378,11 +394,11 @@ export async function duplicateQuestion(_: ActionState, formData: FormData) {
   const all = await db.question.findMany({ where: { editionId: edition.id }, orderBy: { order: "asc" } });
   const index = all.findIndex((q) => q.id === text(formData, "id"));
   if (index < 0) return fail("Soru bulunamadı.");
-  const { type, textTr, textEn, required, options, allowOther, singleChoice, showIf } = all[index];
+  const { type, textTr, textEn, required, options, allowOther, singleChoice, showIf, sectionId } = all[index];
   await db.$transaction([
     ...all.map((q, i) => db.question.update({ where: { id: q.id }, data: { order: i <= index ? i : i + 1 } })),
     db.question.create({
-      data: { type, textTr, textEn, required, options, allowOther, singleChoice, showIf, editionId: edition.id, order: index + 1 },
+      data: { type, textTr, textEn, required, options, allowOther, singleChoice, showIf, sectionId, editionId: edition.id, order: index + 1 },
     }),
   ]);
   return ok(`Soru ${index + 2}. sıraya kopyalandı.`);
@@ -408,14 +424,163 @@ export async function moveQuestion(_: ActionState, formData: FormData) {
   const direction = formData.get("direction") === "up" ? -1 : 1;
   const edition = await formEdition(formData);
   if (!edition) return YEAR_CHANGED;
-  const questions = await db.question.findMany({ where: { editionId: edition.id }, orderBy: { order: "asc" }, select: { id: true } });
+  const [questions, sections] = await Promise.all([
+    db.question.findMany({ where: { editionId: edition.id }, orderBy: { order: "asc" }, select: { id: true, sectionId: true } }),
+    db.section.findMany({ where: { editionId: edition.id }, select: { id: true } }),
+  ]);
+  // Swapped with the next question above or below in the same section.
+  const known = new Set(sections.map((section) => section.id));
+  const part = (q: { sectionId: string | null }) => (q.sectionId && known.has(q.sectionId) ? q.sectionId : null);
   const index = questions.findIndex((q) => q.id === id);
-  const target = index + direction;
-  if (index < 0 || target < 0 || target >= questions.length) return null;
+  if (index < 0) return null;
+  let target = index + direction;
+  while (target >= 0 && target < questions.length && part(questions[target]) !== part(questions[index])) target += direction;
+  if (target < 0 || target >= questions.length) return null;
   [questions[index], questions[target]] = [questions[target], questions[index]];
   await db.$transaction(questions.map((q, order) => db.question.update({ where: { id: q.id }, data: { order } })));
   revalidatePath("/admin", "layout");
   return null;
+}
+
+// ── Question sections (pages of a survey) ─────────────────────────────────────────────
+
+const section = z.object({
+  titleTr: z.string().min(2, "Bölüm başlığı (TR) gerekli.").max(200),
+  titleEn: z.string().max(200),
+  descriptionTr: z.string().max(1000),
+  descriptionEn: z.string().max(1000),
+});
+
+async function readSection(formData: FormData) {
+  const parsed = section.safeParse({
+    titleTr: text(formData, "titleTr"),
+    titleEn: text(formData, "titleEn"),
+    descriptionTr: text(formData, "descriptionTr"),
+    descriptionEn: text(formData, "descriptionEn"),
+  });
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const scaleId = text(formData, "scaleId") || null;
+  if (scaleId && !(objectId.safeParse(scaleId).success && (await db.ratingScale.count({ where: { id: scaleId } })))) {
+    return { error: "Puan ölçeği bulunamadı." };
+  }
+  const { titleTr, titleEn, descriptionTr, descriptionEn } = parsed.data;
+  return {
+    data: {
+      titleTr,
+      titleEn: titleEn || titleTr,
+      descriptionTr: descriptionTr || null,
+      descriptionEn: descriptionEn || descriptionTr || null,
+      scaleId,
+    },
+  };
+}
+
+export async function createSection(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
+  const result = await readSection(formData);
+  if (!result.data) return fail(result.error!);
+  const last = await db.section.findFirst({ where: { editionId: edition.id }, orderBy: { order: "desc" }, select: { order: true } });
+  await db.section.create({ data: { ...result.data, editionId: edition.id, order: (last?.order ?? -1) + 1 } });
+  return ok("Soru bölümü eklendi.");
+}
+
+export async function updateSection(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
+  const result = await readSection(formData);
+  if (!result.data) return fail(result.error!);
+  const id = text(formData, "id");
+  if (!objectId.safeParse(id).success) return fail("Soru bölümü bulunamadı.");
+  const { count } = await db.section.updateMany({ where: { id, editionId: edition.id }, data: result.data });
+  return count ? ok("Soru bölümü kaydedildi.") : fail("Soru bölümü bulunamadı.");
+}
+
+// Its questions stay, in the first, untitled part.
+export async function deleteSection(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
+  const id = text(formData, "id");
+  if (!objectId.safeParse(id).success) return fail("Soru bölümü bulunamadı.");
+  await db.$transaction([
+    db.question.updateMany({ where: { editionId: edition.id, sectionId: id }, data: { sectionId: null } }),
+    db.section.deleteMany({ where: { id, editionId: edition.id } }),
+  ]);
+  return ok("Soru bölümü silindi; soruları bölümsüz kısma taşındı.");
+}
+
+export async function moveSection(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const edition = await formEdition(formData);
+  if (!edition) return YEAR_CHANGED;
+  const sections = await db.section.findMany({ where: { editionId: edition.id }, orderBy: { order: "asc" }, select: { id: true } });
+  const index = sections.findIndex((item) => item.id === text(formData, "id"));
+  const target = index + (formData.get("direction") === "up" ? -1 : 1);
+  if (index < 0 || target < 0 || target >= sections.length) return null;
+  [sections[index], sections[target]] = [sections[target], sections[index]];
+  await db.$transaction(sections.map((item, order) => db.section.update({ where: { id: item.id }, data: { order } })));
+  revalidatePath("/admin", "layout");
+  return null;
+}
+
+// ── Rating scales (shared by every survey) ──────────────────────────────────────────
+
+const scale = z.object({
+  name: z.string().min(2, "Ölçek adı gerekli.").max(80),
+  hintTr: z.string().max(300),
+  hintEn: z.string().max(300),
+});
+
+// Points come as rows from the lowest (1) up, like choice options.
+function readScale(formData: FormData) {
+  const parsed = scale.safeParse({ name: text(formData, "name"), hintTr: text(formData, "hintTr"), hintEn: text(formData, "hintEn") });
+  if (!parsed.success) return { error: firstError(parsed.error) };
+  const points = readOptions(formData);
+  if (points.length < MIN_POINTS || points.length > MAX_POINTS) {
+    return { error: `Ölçekte ${MIN_POINTS} ile ${MAX_POINTS} arasında puan olmalı.` };
+  }
+  const { name, hintTr, hintEn } = parsed.data;
+  return { data: { name, hintTr: hintTr || DEFAULT_SCALE.hint.tr, hintEn: hintEn || hintTr || DEFAULT_SCALE.hint.en, points } };
+}
+
+// A scale used by a survey this admin does not see is changed only by a superadmin.
+async function scaleLocked(viewer: Viewer, scaleId: string) {
+  if (isSuper(viewer)) return false;
+  const editionIds = (await db.section.findMany({ where: { scaleId }, select: { editionId: true } })).map((item) => item.editionId);
+  const editions = await Promise.all([...new Set(editionIds)].map((id) => getEdition(id)));
+  return editions.some((edition) => edition && !canSee(viewer, edition.event, edition));
+}
+
+export async function createScale(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const result = readScale(formData);
+  if (!result.data) return fail(result.error!);
+  await db.ratingScale.create({ data: result.data });
+  return ok("Puan ölçeği eklendi.");
+}
+
+export async function updateScale(_: ActionState, formData: FormData) {
+  const viewer = await requireAdmin();
+  const id = text(formData, "id");
+  if (!objectId.safeParse(id).success) return fail("Puan ölçeği bulunamadı.");
+  const result = readScale(formData);
+  if (!result.data) return fail(result.error!);
+  if (await scaleLocked(viewer, id)) return fail("Bu ölçeği göremediğiniz bir anket de kullanıyor; değiştirmek için bir süper admine başvurun.");
+  const { count } = await db.ratingScale.updateMany({ where: { id }, data: result.data });
+  return count ? ok("Puan ölçeği kaydedildi.") : fail("Puan ölçeği bulunamadı.");
+}
+
+export async function deleteScale(_: ActionState, formData: FormData) {
+  await requireAdmin();
+  const id = text(formData, "id");
+  if (!objectId.safeParse(id).success) return fail("Puan ölçeği bulunamadı.");
+  const used = await db.section.count({ where: { scaleId: id } });
+  if (used) return fail(`Bu ölçeği ${used} soru bölümü kullanıyor; önce o bölümlere başka ölçek seçin.`);
+  await db.ratingScale.deleteMany({ where: { id } });
+  return ok("Puan ölçeği silindi.");
 }
 
 // ── Admin users ─────────────────────────────────────────────────────────────────────
@@ -705,6 +870,7 @@ async function dropEditions(ids: string[]) {
   if (!ids.length) return;
   await db.$transaction([
     db.question.deleteMany({ where: { editionId: { in: ids } } }),
+    db.section.deleteMany({ where: { editionId: { in: ids } } }),
     db.surveySession.deleteMany({ where: { editionId: { in: ids } } }),
     db.edition.deleteMany({ where: { id: { in: ids } } }),
   ]);
@@ -717,6 +883,34 @@ async function copyQuestions(sourceEditionId: string, targetEditionId: string, o
   );
   const last = await db.question.findFirst({ where: { editionId: targetEditionId }, orderBy: { order: "desc" }, select: { order: true } });
   const start = (last?.order ?? -1) + 1;
+  // The sections of the copied questions come along; one the target already has (same title) is reused.
+  const [sourceSections, targetSections] = await Promise.all([
+    db.section.findMany({ where: { editionId: sourceEditionId }, orderBy: { order: "asc" } }),
+    db.section.findMany({ where: { editionId: targetEditionId }, orderBy: { order: "asc" } }),
+  ]);
+  const sectionMap = new Map<string, string>();
+  let nextOrder = (targetSections.at(-1)?.order ?? -1) + 1;
+  for (const item of sourceSections) {
+    if (!questions.some((q) => q.sectionId === item.id)) continue;
+    const same = targetSections.find((t) => t.titleTr === item.titleTr);
+    const id =
+      same?.id ??
+      (
+        await db.section.create({
+          data: {
+            editionId: targetEditionId,
+            order: nextOrder++,
+            titleTr: item.titleTr,
+            titleEn: item.titleEn,
+            descriptionTr: item.descriptionTr,
+            descriptionEn: item.descriptionEn,
+            scaleId: item.scaleId,
+          },
+          select: { id: true },
+        })
+      ).id;
+    sectionMap.set(item.id, id);
+  }
   // Copy questions first so we know each new ID, then remap conditional showIf references.
   const idMap = new Map<string, string>();
   for (const [index, q] of questions.entries()) {
@@ -731,6 +925,7 @@ async function copyQuestions(sourceEditionId: string, targetEditionId: string, o
         options: q.options,
         allowOther: q.allowOther,
         singleChoice: q.singleChoice,
+        sectionId: (q.sectionId && sectionMap.get(q.sectionId)) || null,
       },
       select: { id: true },
     });
@@ -1167,6 +1362,7 @@ export async function deleteEvent(_: ActionState, formData: FormData) {
   await db.$transaction([
     db.response.deleteMany({ where: { editionId: { in: editionIds } } }),
     db.question.deleteMany({ where: { editionId: { in: editionIds } } }),
+    db.section.deleteMany({ where: { editionId: { in: editionIds } } }),
     db.surveySession.deleteMany({ where: { editionId: { in: editionIds } } }),
     db.edition.deleteMany({ where: { eventId: event.id } }),
     db.event.delete({ where: { id: event.id } }),
@@ -1194,6 +1390,7 @@ export async function deleteEdition(_: ActionState, formData: FormData) {
   if (await db.response.count({ where: { editionId: edition.id } })) return fail("Yanıtı olan bir anket silinemez.");
   await db.$transaction([
     db.question.deleteMany({ where: { editionId: edition.id } }),
+    db.section.deleteMany({ where: { editionId: edition.id } }),
     db.surveySession.deleteMany({ where: { editionId: edition.id } }),
     db.edition.delete({ where: { id: edition.id } }),
   ]);

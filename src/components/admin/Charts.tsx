@@ -6,22 +6,39 @@ import { motion, useReducedMotion } from "motion/react";
 
 // Result charts as plain rows: the name on top (wrapping on phones, never cut), the bar under it,
 // the number on the right. Hovering or tapping a piece shows its exact numbers (title).
+// points: the size of the question's scale; labels: the names of its points from 1 up;
+// distribution[i]: how many gave i + 1.
 type Stat = {
   questionId: string;
   text: string;
   average: number | null;
   count: number;
-  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+  points: number;
+  labels: string[];
+  distribution: number[];
 };
 
-// 5 (strongly agree) in navy through 1 (strongly disagree) in red.
-const SCALE = [
-  { value: 5, label: "Kesinlikle katılıyorum", color: "#13224b", text: "#fff" },
-  { value: 4, label: "Katılıyorum", color: "#4a64a8", text: "#fff" },
-  { value: 3, label: "Kararsızım", color: "#b9c1d6", text: "#13224b" },
-  { value: 2, label: "Katılmıyorum", color: "#f08a95", text: "#13224b" },
-  { value: 1, label: "Kesinlikle katılmıyorum", color: "#d7182a", text: "#fff" },
-] as const;
+// The highest point in navy through the lowest in red, whatever the size of the scale: the five
+// colours of the 5-point scale, blended in between for other sizes.
+const STOPS = ["#d7182a", "#f08a95", "#b9c1d6", "#4a64a8", "#13224b"];
+const mix = (a: string, b: string, t: number) =>
+  `#${[1, 3, 5]
+    .map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t))
+    .map((n) => n.toString(16).padStart(2, "0"))
+    .join("")}`;
+function colorOf(value: number, points: number) {
+  const at = points > 1 ? ((value - 1) / (points - 1)) * (STOPS.length - 1) : STOPS.length - 1;
+  const low = Math.floor(at);
+  const color = low >= STOPS.length - 1 ? STOPS[STOPS.length - 1] : mix(STOPS[low], STOPS[low + 1], at - low);
+  // Light middle colours get dark text.
+  return { color, text: Math.abs(at - 2) < 1.2 ? "#13224b" : "#fff" };
+}
+const pointsOf = (stat: Stat) =>
+  Array.from({ length: stat.points }, (_, i) => stat.points - i).map((value) => ({
+    value,
+    label: stat.labels[value - 1] ?? String(value),
+    ...colorOf(value, stat.points),
+  }));
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -110,7 +127,7 @@ export function AverageChart({ stats, unit = "yanıt" }: { stats: Stat[]; unit?:
               "Yanıt yok"
             ) : (
               <>
-                <span className="text-base font-extrabold text-ink">{stat.average.toFixed(2)}</span> / 5
+                <span className="text-base font-extrabold text-ink">{stat.average.toFixed(2)}</span> / {stat.points}
                 <span className="block text-right text-xs">
                   {stat.count} {unit}
                 </span>
@@ -120,7 +137,11 @@ export function AverageChart({ stats, unit = "yanıt" }: { stats: Stat[]; unit?:
         >
           <Track>
             {stat.average !== null && (
-              <Grow share={(stat.average / 5) * 100} className="rounded-full bg-brand" title={`${stat.average.toFixed(2)} / 5 · ${stat.count} ${unit}`} />
+              <Grow
+                share={(stat.average / stat.points) * 100}
+                className="rounded-full bg-brand"
+                title={`${stat.average.toFixed(2)} / ${stat.points} · ${stat.count} ${unit}`}
+              />
             )}
           </Track>
         </Row>
@@ -129,24 +150,28 @@ export function AverageChart({ stats, unit = "yanıt" }: { stats: Stat[]; unit?:
   );
 }
 
+// The colour key is shown once when every row has the same scale; otherwise each piece names its point.
 export function DistributionChart({ stats, unit = "yanıt" }: { stats: Stat[]; unit?: string }) {
+  const shared = stats.every((stat) => stat.points === stats[0]?.points && stat.labels.join() === stats[0]?.labels.join());
   return (
     <div className="space-y-5">
-      <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted" aria-label="Renkler">
-        {SCALE.map(({ value, label, color }) => (
-          <li key={value} className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm" style={{ background: color }} />
-            {value} · {label}
-          </li>
-        ))}
-      </ul>
+      {shared && stats[0] && (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted" aria-label="Renkler">
+          {pointsOf(stats[0]).map(({ value, label, color }) => (
+            <li key={value} className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-sm" style={{ background: color }} />
+              {value} · {label}
+            </li>
+          ))}
+        </ul>
+      )}
       <Rows>
         {stats.map((stat, index) => (
           <Row key={stat.questionId} index={index + 1} name={stat.text} side={`${stat.count} ${unit}`}>
             <div className="flex h-6 overflow-hidden rounded-lg bg-surface ring-1 ring-line">
               {stat.count > 0 &&
-                SCALE.map(({ value, label, color, text }) => {
-                  const people = stat.distribution[value];
+                pointsOf(stat).map(({ value, label, color, text }) => {
+                  const people = stat.distribution[value - 1] ?? 0;
                   if (!people) return null;
                   const share = (people / stat.count) * 100;
                   return (

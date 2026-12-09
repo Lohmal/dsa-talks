@@ -1,19 +1,19 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
-import { AlertCircle, CalendarClock, Check, CheckCircle2, Download, Loader2, Lock, Mail, Send } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CalendarClock, Check, CheckCircle2, Download, Loader2, Lock, Mail, Send } from "lucide-react";
 import PublicShell from "@/components/PublicShell";
-import { useLanguage, type Messages } from "@/i18n/LanguageProvider";
+import { useLanguage } from "@/i18n/LanguageProvider";
 import { submitSurvey } from "@/app/(event)/anket/actions";
 import { isQuestionVisible, type LiveAnswer } from "@/lib/conditions";
-import type { SubmitResult, SurveyProps, SurveyQuestion } from "./types";
-
-const RATINGS = [5, 4, 3, 2, 1] as const;
+import { DEFAULT_SCALE, valuesOf } from "@/lib/scales";
+import type { SubmitResult, SurveyProps, SurveyQuestion, SurveySection } from "./types";
 
 type AnswerHandlers = {
   answers: Map<string, LiveAnswer>;
   invalid: Set<string>;
   childrenOf: Map<string, SurveyQuestion[]>;
+  scaleOf: (question: SurveyQuestion) => SurveySection["scale"];
   isVisible: (id: string) => boolean;
   onRate: (id: string, rating: number) => void;
   onToggleChoice: (id: string, optionTr: string, single: boolean) => void;
@@ -81,6 +81,7 @@ function SurveyForm({
   sessionId,
   info,
   questions,
+  sections,
   anonymous,
   domains,
   onDone,
@@ -88,11 +89,22 @@ function SurveyForm({
   const { m, locale } = useLanguage();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<Extract<SubmitResult, { status: "error" }> | null>(null);
+  // The error came from "İleri" (this part is not complete), not from the server.
+  const [stepError, setStepError] = useState(false);
   const [answers, setAnswers] = useState<Map<string, LiveAnswer>>(() => new Map());
+  const [page, setPage] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const invalid = new Set(error?.fields ?? []);
 
-  const { questionsById, childrenOf, topLevel } = useMemo(() => {
+  // Every part is a page; a survey without sections is one page, as before.
+  const pages: SurveySection[] = sections.length
+    ? sections
+    : [{ id: null, title: null, description: null, scale: { hint: DEFAULT_SCALE.hint, points: DEFAULT_SCALE.points } }];
+  const multi = pages.length > 1;
+  const last = pages.length - 1;
+
+  const { questionsById, childrenOf, topLevel, pageOf, scaleOf } = useMemo(() => {
     const byId = new Map(questions.map((q) => [q.id, q]));
     const kids = new Map<string, SurveyQuestion[]>();
     const top: SurveyQuestion[] = [];
@@ -105,11 +117,29 @@ function SurveyForm({
         top.push(q);
       }
     }
-    return { questionsById: byId, childrenOf: kids, topLevel: top };
-  }, [questions]);
+    const pageIndex = new Map(pages.map((p, i) => [p.id, i]));
+    const scales = new Map(pages.map((p) => [p.id, p.scale]));
+    // A follow-up is asked on the page of the question it hangs under.
+    const rootOf = (q: SurveyQuestion, seen = new Set<string>()): SurveyQuestion => {
+      const parent = q.showIf ? byId.get(q.showIf.questionId) : undefined;
+      if (!parent || seen.has(q.id)) return q;
+      seen.add(q.id);
+      return rootOf(parent, seen);
+    };
+    return {
+      questionsById: byId,
+      childrenOf: kids,
+      topLevel: top,
+      pageOf: (id: string) => {
+        const q = byId.get(id);
+        return q ? (pageIndex.get(rootOf(q).sectionId) ?? 0) : 0;
+      },
+      // Sections without a page of their own (all their questions are follow-ups) use the default.
+      scaleOf: (q: SurveyQuestion) => scales.get(q.sectionId) ?? { hint: DEFAULT_SCALE.hint, points: DEFAULT_SCALE.points },
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pages follows sections
+  }, [questions, sections]);
 
-  const ratingQuestions = topLevel.filter((q) => q.type === "RATING");
-  const otherQuestions = topLevel.filter((q) => q.type !== "RATING");
   const domainList = domains.map((domain) => `@${domain}`).join(", ");
   const emailHint = [anonymous ? m.survey.anonymous.emailHint : m.survey.emailHint, domains.length > 0 && m.survey.domainHint.replace("{domains}", domainList)]
     .filter(Boolean)
@@ -119,6 +149,7 @@ function SurveyForm({
     answers,
     invalid,
     childrenOf,
+    scaleOf,
     isVisible: (id) => isQuestionVisible(id, questionsById, answers),
     onRate: (id, rating) =>
       setAnswers((prev) => {
@@ -174,8 +205,52 @@ function SurveyForm({
     ...(info.show.venue ? [{ label: m.survey.info.venue, value: info.venue[locale] }] : []),
   ].filter((row) => row.value);
 
+  // The required questions of a page left unanswered (and on the first page the name and e-mail),
+  // checked the same way the server checks them.
+  const missingOn = (index: number) => {
+    const fields: string[] = [];
+    const form = formRef.current;
+    const value = (name: string) => String((form?.elements.namedItem(name) as HTMLInputElement | null)?.value ?? "").trim();
+    if (index === 0) {
+      if (!anonymous && value("name").length < 3) fields.push("name");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value("email"))) fields.push("email");
+    }
+    for (const q of questions) {
+      if (!q.required || pageOf(q.id) !== index || !handlers.isVisible(q.id)) continue;
+      const answer = answers.get(q.id);
+      const answered =
+        q.type === "RATING"
+          ? !!answer?.rating
+          : q.type === "CHOICE"
+            ? (answer?.choices?.length ?? 0) > 0 || !!answer?.other?.trim()
+            : value(`q_${q.id}`).length > 0;
+      if (!answered) fields.push(q.id);
+    }
+    return fields;
+  };
+
+  const showError = (result: Extract<SubmitResult, { status: "error" }>, fromStep: boolean) => {
+    setError(result);
+    setStepError(fromStep);
+    requestAnimationFrame(() => errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  };
+
+  const goTo = (index: number) => {
+    setPage(index);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+
+  const next = () => {
+    const fields = missingOn(page);
+    if (fields.length) return showError({ status: "error", code: "invalid", fields }, true);
+    setError(null);
+    goTo(page + 1);
+  };
+
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    // Enter on an earlier page moves on instead of sending.
+    if (multi && page < last) return next();
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
       const result = await submitSurvey(formData);
@@ -184,13 +259,17 @@ function SurveyForm({
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-      setError(result);
-      requestAnimationFrame(() => errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
+      // Back to the first page with something to fix.
+      const pagesWithErrors = (result.fields ?? []).map((field) =>
+        field === "name" || field === "email" ? 0 : field === "kvkk" ? last : pageOf(field),
+      );
+      if (pagesWithErrors.length) setPage(Math.min(...pagesWithErrors));
+      showError(result, false);
     });
   };
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-6">
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="scroll-mt-6 space-y-6">
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="editionId" value={editionId} />
       <input type="hidden" name="mode" value={mode} />
@@ -198,17 +277,16 @@ function SurveyForm({
       {/* Honeypot: hidden from people, filled in by bots. */}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
 
-      {rows.length > 0 && (
-        <Card className="p-0! overflow-hidden">
-          <dl className="divide-y divide-line">
-            {rows.map(({ label, value }) => (
-              <div key={label} className="grid gap-1 px-6 py-4 sm:grid-cols-[13rem_1fr] sm:gap-6 sm:px-8">
-                <dt className="text-sm font-bold text-muted">{label}</dt>
-                <dd className="font-semibold text-ink">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </Card>
+      {multi && (
+        <div className="space-y-2" aria-live="polite">
+          <p className="text-sm font-bold text-ink">
+            {m.survey.stepProgress.replace("{n}", String(page + 1)).replace("{total}", String(pages.length))}
+            {pages[page].title && <span className="font-semibold text-muted"> · {pages[page].title[locale]}</span>}
+          </p>
+          <div className="h-2 overflow-hidden rounded-full bg-white ring-1 ring-line">
+            <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${((page + 1) / pages.length) * 100}%` }} />
+          </div>
+        </div>
       )}
 
       {error && (
@@ -218,112 +296,177 @@ function SurveyForm({
           className="flex items-start gap-3 rounded-2xl bg-brand/[0.07] p-4 font-semibold text-brand-dark ring-1 ring-brand/20"
         >
           <AlertCircle className="mt-0.5 size-5 shrink-0" />
-          {m.survey.errors[error.code].replace("{domains}", domainList)}
+          {stepError ? m.survey.stepIncomplete : m.survey.errors[error.code].replace("{domains}", domainList)}
         </div>
       )}
 
-      <Card>
-        <SectionTitle>{m.survey.you}</SectionTitle>
-        {anonymous && <p className="mt-2 text-sm text-muted">{m.survey.anonymous.note}</p>}
-        <div className={`mt-6 grid gap-5 ${anonymous ? "" : "sm:grid-cols-2"}`}>
-          {!anonymous && (
-            <Field
-              label={m.survey.name}
-              hint={invalid.has("name") ? m.survey.errors.name : m.survey.nameHint}
-              invalid={invalid.has("name")}
-            >
-              <input
-                name="name"
-                required
-                minLength={3}
-                maxLength={120}
-                autoComplete="name"
-                placeholder={m.survey.namePlaceholder}
-                className={inputClass(invalid.has("name"))}
-              />
-            </Field>
-          )}
-          <Field
-            label={m.survey.email}
-            hint={
-              invalid.has("email")
-                ? error?.code === "domain"
-                  ? m.survey.errors.domain.replace("{domains}", domainList)
-                  : m.survey.errors.email
-                : emailHint
-            }
-            invalid={invalid.has("email")}
-          >
-            <input
-              name="email"
-              type="email"
-              required
-              maxLength={200}
-              autoComplete="email"
-              inputMode="email"
-              placeholder={m.survey.emailPlaceholder}
-              className={inputClass(invalid.has("email"))}
-            />
-          </Field>
-        </div>
-      </Card>
+      {/* Every page stays in the form (hidden when not shown), so all answers are sent together. */}
+      {pages.map((section, index) => {
+        const own = topLevel.filter((q) => (pageOf(q.id) === index));
+        const ratings = own.filter((q) => q.type === "RATING");
+        const others = own.filter((q) => q.type !== "RATING");
+        const title = section.title?.[locale];
+        const description = section.description?.[locale];
+        return (
+          <div key={section.id ?? "first"} hidden={multi && page !== index} className="space-y-6">
+            {index === 0 && rows.length > 0 && (
+              <Card className="p-0! overflow-hidden">
+                <dl className="divide-y divide-line">
+                  {rows.map(({ label, value }) => (
+                    <div key={label} className="grid gap-1 px-6 py-4 sm:grid-cols-[13rem_1fr] sm:gap-6 sm:px-8">
+                      <dt className="text-sm font-bold text-muted">{label}</dt>
+                      <dd className="font-semibold text-ink">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Card>
+            )}
 
-      {ratingQuestions.length > 0 && (
-        <Card>
-          <SectionTitle>{m.survey.evaluation}</SectionTitle>
-          <p className="mt-2 text-sm text-muted">{m.survey.scaleHint}</p>
-          <ul className="mt-5 flex flex-wrap gap-2 text-xs font-semibold text-ink">
-            {RATINGS.map((value) => (
-              <li key={value} className="inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 ring-1 ring-line">
-                <span className="grid size-5 place-items-center rounded-full bg-ink text-[0.7rem] font-black text-white">
-                  {value}
-                </span>
-                {m.survey.scale[String(value) as keyof Messages["survey"]["scale"]]}
-              </li>
-            ))}
-          </ul>
+            {index === 0 && (
+              <Card>
+                <SectionTitle>{m.survey.you}</SectionTitle>
+                {anonymous && <p className="mt-2 text-sm text-muted">{m.survey.anonymous.note}</p>}
+                <div className={`mt-6 grid gap-5 ${anonymous ? "" : "sm:grid-cols-2"}`}>
+                  {!anonymous && (
+                    <Field
+                      label={m.survey.name}
+                      hint={invalid.has("name") ? m.survey.errors.name : m.survey.nameHint}
+                      invalid={invalid.has("name")}
+                    >
+                      <input
+                        name="name"
+                        required
+                        minLength={3}
+                        maxLength={120}
+                        autoComplete="name"
+                        placeholder={m.survey.namePlaceholder}
+                        className={inputClass(invalid.has("name"))}
+                      />
+                    </Field>
+                  )}
+                  <Field
+                    label={m.survey.email}
+                    hint={
+                      invalid.has("email")
+                        ? error?.code === "domain"
+                          ? m.survey.errors.domain.replace("{domains}", domainList)
+                          : m.survey.errors.email
+                        : emailHint
+                    }
+                    invalid={invalid.has("email")}
+                  >
+                    <input
+                      name="email"
+                      type="email"
+                      required
+                      maxLength={200}
+                      autoComplete="email"
+                      inputMode="email"
+                      placeholder={m.survey.emailPlaceholder}
+                      className={inputClass(invalid.has("email"))}
+                    />
+                  </Field>
+                </div>
+              </Card>
+            )}
 
-          <ol className="mt-8 divide-y divide-line border-y border-line">
-            {ratingQuestions.map((question, index) => (
-              <RatingRow key={question.id} index={index + 1} question={question} handlers={handlers} />
-            ))}
-          </ol>
-        </Card>
-      )}
+            {ratings.length > 0 ? (
+              <Card>
+                <SectionTitle>{title ?? m.survey.evaluation}</SectionTitle>
+                {description && <p className="mt-2 text-muted">{description}</p>}
+                <p className="mt-2 text-sm text-muted">{section.scale.hint[locale]}</p>
+                <ul className="mt-5 flex flex-wrap gap-2 text-xs font-semibold text-ink">
+                  {valuesOf(section.scale.points.length).map((value) => (
+                    <li key={value} className="inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 ring-1 ring-line">
+                      <span className="grid size-5 place-items-center rounded-full bg-ink text-[0.7rem] font-black text-white">
+                        {value}
+                      </span>
+                      {section.scale.points[value - 1]?.[locale]}
+                    </li>
+                  ))}
+                </ul>
 
-      {otherQuestions.map((question) =>
-        question.type === "CHOICE" ? (
-          <ChoiceCard key={question.id} question={question} handlers={handlers} />
-        ) : (
-          <Card key={question.id}>
-            <label htmlFor={`q_${question.id}`} className="block">
-              <SectionTitle>{locale === "en" ? question.textEn : question.textTr}</SectionTitle>
-              {!question.required && <span className="mt-1 block text-sm text-muted">{m.survey.optional}</span>}
-            </label>
-            <textarea
-              id={`q_${question.id}`}
-              name={`q_${question.id}`}
-              rows={5}
-              maxLength={3000}
-              required={question.required}
-              placeholder={m.survey.commentPlaceholder}
-              className={`${inputClass(invalid.has(question.id))} mt-5 resize-y`}
-            />
-          </Card>
-        ),
-      )}
+                <ol className="mt-8 divide-y divide-line border-y border-line">
+                  {ratings.map((question, n) => (
+                    <RatingRow key={question.id} index={n + 1} question={question} handlers={handlers} />
+                  ))}
+                </ol>
+              </Card>
+            ) : (
+              title && (
+                <div className="px-1">
+                  <SectionTitle>{title}</SectionTitle>
+                  {description && <p className="mt-2 text-muted">{description}</p>}
+                </div>
+              )
+            )}
+
+            {others.map((question) =>
+              question.type === "CHOICE" ? (
+                <ChoiceCard key={question.id} question={question} handlers={handlers} />
+              ) : (
+                <Card key={question.id}>
+                  <label htmlFor={`q_${question.id}`} className="block">
+                    <SectionTitle>{locale === "en" ? question.textEn : question.textTr}</SectionTitle>
+                    {!question.required && <span className="mt-1 block text-sm text-muted">{m.survey.optional}</span>}
+                  </label>
+                  <textarea
+                    id={`q_${question.id}`}
+                    name={`q_${question.id}`}
+                    rows={5}
+                    maxLength={3000}
+                    required={question.required}
+                    placeholder={m.survey.commentPlaceholder}
+                    className={`${inputClass(invalid.has(question.id))} mt-5 resize-y`}
+                  />
+                </Card>
+              ),
+            )}
+          </div>
+        );
+      })}
 
       <div className="flex flex-col items-center gap-4 pt-2 text-center">
-        <p className="max-w-lg text-sm text-muted">{m.survey.privacy}</p>
-        <KvkkConsent invalid={invalid.has("kvkk")} />
-        <button
-          type="submit"
-          disabled={pending}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand px-8 py-4 text-lg font-bold text-white shadow-lg shadow-brand/25 transition hover:bg-brand-dark disabled:cursor-wait disabled:opacity-70 sm:w-auto"
-        >
-          {pending ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
-          {pending ? m.survey.submitting : m.survey.submit}
-        </button>
+        {page === last && (
+          <>
+            <p className="max-w-lg text-sm text-muted">{m.survey.privacy}</p>
+            <KvkkConsent invalid={invalid.has("kvkk")} />
+          </>
+        )}
+        <div className="flex w-full flex-col-reverse items-center justify-center gap-3 sm:w-auto sm:flex-row">
+          {multi && page > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                goTo(page - 1);
+              }}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-8 py-4 text-lg font-bold text-ink ring-1 ring-line transition hover:ring-ink/40 sm:w-auto"
+            >
+              <ArrowLeft className="size-5" />
+              {m.survey.stepBack}
+            </button>
+          )}
+          {page < last ? (
+            <button
+              type="button"
+              onClick={next}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-8 py-4 text-lg font-bold text-white shadow-lg shadow-ink/20 transition hover:bg-navy sm:w-auto"
+            >
+              {m.survey.stepNext}
+              <ArrowRight className="size-5" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={pending}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand px-8 py-4 text-lg font-bold text-white shadow-lg shadow-brand/25 transition hover:bg-brand-dark disabled:cursor-wait disabled:opacity-70 sm:w-auto"
+            >
+              {pending ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
+              {pending ? m.survey.submitting : m.survey.submit}
+            </button>
+          )}
+        </div>
       </div>
     </form>
   );
@@ -334,44 +477,52 @@ function RatingButtons({
   invalid,
   value,
   onChange,
+  scale,
   className = "",
 }: {
   question: SurveyQuestion;
   invalid: boolean;
   value: number | null | undefined;
   onChange: (rating: number) => void;
+  scale: SurveySection["scale"];
   className?: string;
 }) {
-  const { m } = useLanguage();
+  const { locale } = useLanguage();
+  const points = scale.points.length;
   return (
     <div
       role="radiogroup"
       aria-labelledby={`label_${question.id}`}
       aria-required={question.required}
       aria-invalid={invalid}
+      // One column per point on phones; a row of buttons on wider screens.
+      style={{ gridTemplateColumns: `repeat(${points}, minmax(0, 1fr))` }}
       className={className}
     >
-      {RATINGS.map((score) => (
-        <label key={score} className="group relative cursor-pointer" title={m.survey.scale[String(score) as "5"]}>
-          <input
-            type="radio"
-            name={`q_${question.id}`}
-            value={score}
-            required={question.required}
-            checked={value === score}
-            onChange={() => onChange(score)}
-            className="peer sr-only"
-            aria-label={`${score} – ${m.survey.scale[String(score) as "5"]}`}
-          />
-          <span
-            className={`grid h-11 place-items-center rounded-xl text-base font-extrabold tabular-nums ring-1 transition md:w-11 ${
-              invalid ? "ring-brand/50" : "ring-line"
-            } bg-white text-ink group-hover:ring-ink/40 peer-checked:bg-ink peer-checked:text-white peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}
-          >
-            {score}
-          </span>
-        </label>
-      ))}
+      {valuesOf(points).map((score) => {
+        const name = scale.points[score - 1]?.[locale] ?? String(score);
+        return (
+          <label key={score} className="group relative cursor-pointer" title={name}>
+            <input
+              type="radio"
+              name={`q_${question.id}`}
+              value={score}
+              required={question.required}
+              checked={value === score}
+              onChange={() => onChange(score)}
+              className="peer sr-only"
+              aria-label={`${score} – ${name}`}
+            />
+            <span
+              className={`grid h-11 place-items-center rounded-xl text-base font-extrabold tabular-nums ring-1 transition md:w-11 ${
+                invalid ? "ring-brand/50" : "ring-line"
+              } bg-white text-ink group-hover:ring-ink/40 peer-checked:bg-ink peer-checked:text-white peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand`}
+            >
+              {score}
+            </span>
+          </label>
+        );
+      })}
     </div>
   );
 }
@@ -394,7 +545,8 @@ function RatingRow({ index, question, handlers }: { index: number; question: Sur
           invalid={invalid}
           value={answer?.rating}
           onChange={(score) => handlers.onRate(question.id, score)}
-          className="grid grid-cols-5 gap-2 pl-9 md:flex md:pl-0"
+          scale={handlers.scaleOf(question)}
+          className="grid gap-2 pl-9 md:flex md:pl-0"
         />
       </div>
       <FollowUps parentId={question.id} handlers={handlers} className="mt-4 sm:ml-9" />
@@ -538,13 +690,14 @@ function FollowUps({
                   {text}
                 </p>
                 {!child.required && <p className="mt-0.5 text-xs text-muted">{m.survey.optional}</p>}
-                <p className="mt-1 text-xs text-muted">{m.survey.scaleHint}</p>
+                <p className="mt-1 text-xs text-muted">{handlers.scaleOf(child).hint[locale]}</p>
                 <RatingButtons
                   question={child}
                   invalid={invalid}
                   value={answer?.rating}
                   onChange={(score) => handlers.onRate(child.id, score)}
-                  className="mt-3 grid grid-cols-5 gap-2 md:flex"
+                  scale={handlers.scaleOf(child)}
+                  className="mt-3 grid gap-2 md:flex"
                 />
               </>
             )}
