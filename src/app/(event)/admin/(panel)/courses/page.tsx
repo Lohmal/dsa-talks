@@ -8,6 +8,8 @@ import { overallAverage, ratingStats, type QuestionStat } from "@/lib/stats";
 import { AverageChart, DistributionChart } from "@/components/admin/Charts";
 import { Badge, Card, PageHeader } from "@/components/admin/ui";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
+import CompareFilter from "@/components/admin/CompareFilter";
+import TopScroll from "@/components/admin/TopScroll";
 import { openOverview } from "@/app/(event)/admin/actions";
 
 export const metadata = { title: "Ders Karşılaştırma" };
@@ -17,18 +19,32 @@ export const metadata = { title: "Ders Karşılaştırma" };
 // Turkish text). One term at a time: each course's current year, or a chosen year.
 export default async function CoursesPage({ searchParams }: PageProps<"/admin/courses">) {
   await requireAdmin();
-  const raw = (await searchParams).year;
+  const params = await searchParams;
+  const raw = params.year;
+  const list = (value?: string | string[]) => (Array.isArray(value) ? value : value ? [value] : []);
   const chosen = typeof raw === "string" && /^\d{4}$/.test(raw) ? Number(raw) : null;
   // The courses this admin sees; samples are templates, not courses.
   const samples = (await listDepartments()).find((box) => box.kind === "SAMPLES")?.id;
   const events = (await visibleEvents()).filter((event) => event.surveyOnly && event.departmentId !== samples);
   const years = [...new Set(events.flatMap((event) => event.editions.map((edition) => edition.year)))].sort((a, b) => b - a);
 
+  // The filter: chosen courses (event ids) and kinds of survey (their label); none chosen = all.
+  const kindOf = (edition: { label: string | null }) => edition.label || "Ana anket";
+  const inYear = (event: (typeof events)[number]) => event.editions.filter((e) => e.year === (chosen ?? event.currentYear));
+  const pickedCourses = list(params.c).filter((id) => events.some((event) => event.id === id));
+  const kinds = [...new Set(events.flatMap((event) => inYear(event).map(kindOf)))];
+  const pickedKinds = list(params.t).filter((kind) => kinds.includes(kind));
+  const query = (year: number | null) =>
+    `/admin/courses?${new URLSearchParams([
+      ...(year ? [["year", String(year)]] : []),
+      ...pickedCourses.map((id) => ["c", id]),
+      ...pickedKinds.map((kind) => ["t", kind]),
+    ])}`;
+
   const courses = (
     await Promise.all(
-      events.flatMap((event) => {
-        const targetYear = chosen ?? event.currentYear;
-        const matched = event.editions.filter((e) => e.year === targetYear);
+      events.filter((event) => !pickedCourses.length || pickedCourses.includes(event.id)).flatMap((event) => {
+        const matched = inYear(event).filter((e) => !pickedKinds.length || pickedKinds.includes(kindOf(e)));
         return matched.map(async (edition) => {
           const [responses, questions] = await Promise.all([
             db.response.findMany({ where: { editionId: edition.id }, select: { answers: true } }),
@@ -73,7 +89,7 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
           {[null, ...years].map((year) => (
             <Link
               key={year ?? "current"}
-              href={year ? `/admin/courses?year=${year}` : "/admin/courses"}
+              href={query(year)}
               className={`rounded-full px-4 py-2 text-sm font-bold ring-1 transition-colors ${
                 year === chosen ? "bg-ink text-white ring-ink" : "bg-white text-ink ring-line hover:ring-ink/30"
               }`}
@@ -84,6 +100,18 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
         </nav>
       )}
 
+      {events.length > 0 && (
+        <CompareFilter
+          // Drawn anew for each choice, so the ticks follow the address.
+          key={`${chosen}:${pickedCourses.join(",")}:${pickedKinds.join(",")}`}
+          year={chosen}
+          courses={events.map((event) => ({ value: event.id, label: event.name }))}
+          kinds={kinds.map((kind) => ({ value: kind, label: kind }))}
+          pickedCourses={pickedCourses}
+          pickedKinds={pickedKinds}
+        />
+      )}
+
       {courses.length === 0 ? (
         <Card>
           <div className="flex items-start gap-3 text-sm text-muted">
@@ -91,7 +119,7 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
             <p>
               {events.length === 0
                 ? "Henüz ders anketi yok. Etkinlikler ve Yıllar sayfasında “Yalnızca anket” işaretleyerek bir ders oluşturun."
-                : "Bu dönemde ders anketi yok."}
+                : "Bu seçimde ders anketi yok."}
             </p>
           </div>
         </Card>
@@ -153,7 +181,7 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
               description="Her puanlı sorunun derslerdeki ortalaması (5 üzerinden). Aynı metinli sorular eşleştirilir; o soru dersin anketinde yoksa “–”."
               padded={false}
             >
-              <div className="overflow-x-auto">
+              <TopScroll>
                 <table className="w-full text-left text-sm">
                   <thead className="bg-surface text-xs font-bold uppercase tracking-wider text-muted">
                     <tr>
@@ -190,7 +218,7 @@ export default async function CoursesPage({ searchParams }: PageProps<"/admin/co
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TopScroll>
             </Card>
           )}
         </>
