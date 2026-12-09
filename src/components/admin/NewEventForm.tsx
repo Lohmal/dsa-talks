@@ -237,7 +237,7 @@ export default function NewEventForm({
       </details>
 
       <SubmitButton>
-        <Plus className="size-4" /> {copying ? "Kopyalayarak oluştur" : "Etkinliği oluştur"}
+        <Plus className="size-4" /> {copying ? "Kopyalayarak oluştur" : box?.kind === "EVENTS" ? "Etkinliği oluştur" : "Anketi oluştur"}
       </SubmitButton>
     </ActionForm>
   );

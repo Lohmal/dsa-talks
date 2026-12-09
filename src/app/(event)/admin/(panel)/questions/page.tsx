@@ -6,6 +6,7 @@ import { getQuestions } from "@/lib/survey";
 import { conditionSummary, normalizeCondition } from "@/lib/conditions";
 import { Badge, Card, EmptyState, PageHeader, buttonClass } from "@/components/admin/ui";
 import Select from "@/components/admin/Select";
+import PanelButtons from "@/components/admin/PanelButtons";
 import { copyOptionsOf, eventForms } from "@/lib/adminEvents";
 import QuestionForm, { type EditableQuestion } from "@/components/admin/QuestionForm";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
@@ -61,63 +62,71 @@ export default async function QuestionsPage({ searchParams }: PageProps<"/admin/
         description={`${edition.event.surveyOnly ? "Bu anketin" : "Etkinlik Memnuniyet Anketi’nin"} soruları. Değişiklikler anket sayfasına hemen yansır; verilmiş yanıtlar soru metniyle birlikte saklandığı için bozulmaz.`}
       />
 
-      <div className="flex flex-wrap items-start gap-2">
-        <details className="group w-full" open={questions.length === 0 && !from}>
-          <summary className={`${buttonClass()} cursor-pointer list-none group-open:mb-4 [&::-webkit-details-marker]:hidden`}>
-            <Plus className="size-4" /> Yeni soru
-          </summary>
-          <Card title="Yeni soru">
-            <QuestionForm action={createQuestion} candidates={editableQuestions} submit="Soruyu ekle" />
-          </Card>
-        </details>
-        {sources.length > 0 && (
-          <details className="group w-full" open={Boolean(from)}>
-            <summary className={`${buttonClass("outline")} cursor-pointer list-none group-open:mb-4 [&::-webkit-details-marker]:hidden`}>
-              <Download className="size-4" /> Başka anketten soru al
-            </summary>
-            <Card title="Başka anketten soru al">
-              <form className="flex flex-wrap items-end gap-2">
-                <Select
-                  name="from"
-                  label="Kaynak anket"
-                  options={[{ value: "", label: "Anket seçin" }, ...sources]}
-                  defaultValue={from ?? ""}
-                  searchable
-                  searchPlaceholder="Anket veya ders ara…"
-                  className="min-w-0 flex-1"
-                />
-                <button type="submit" className={buttonClass("outline")}>
-                  Soruları göster
-                </button>
-              </form>
-              {from && (
-                <ActionForm action={importQuestions} className="mt-4">
-                  <input type="hidden" name="from" value={from} />
-                  {fromQuestions.length === 0 ? (
-                    <p className="text-sm text-muted">Bu ankette soru yok.</p>
-                  ) : (
-                    <ul className="space-y-1">
-                      {fromQuestions.map((q, index) => (
-                        <li key={q.id}>
-                          <label className="flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2 text-sm hover:bg-surface">
-                            <input type="checkbox" name="questionIds" value={q.id} defaultChecked className="mt-0.5 size-4 shrink-0 accent-brand" />
-                            <span className="w-5 shrink-0 text-right font-bold tabular-nums text-muted">{index + 1}</span>
-                            <span className="min-w-0 font-semibold text-ink">{q.textTr}</span>
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <p className="mt-3 text-xs text-muted">Seçilenler bu anketin sonuna eklenir. Koşullu bir soru, bağlı olduğu soruyla birlikte alınırsa koşulunu korur.</p>
-                  <SubmitButton className="mt-3">
-                    <Download className="size-4" /> Seçilenleri ekle
-                  </SubmitButton>
-                </ActionForm>
-              )}
-            </Card>
-          </details>
-        )}
-      </div>
+      <PanelButtons
+        initial={from ? "import" : questions.length === 0 ? "new" : null}
+        panels={[
+          {
+            key: "new",
+            label: "Yeni soru",
+            icon: <Plus className="size-4" />,
+            primary: true,
+            content: (
+              <QuestionForm action={createQuestion} candidates={editableQuestions} submit="Soruyu ekle" />
+            ),
+          },
+          ...(sources.length > 0
+            ? [
+                {
+                  key: "import",
+                  label: "Başka anketten soru al",
+                  icon: <Download className="size-4" />,
+                  content: (
+                    <>
+                      <form className="flex flex-wrap items-end gap-2">
+                        <Select
+                          name="from"
+                          label="Kaynak anket"
+                          options={[{ value: "", label: "Anket seçin" }, ...sources]}
+                          defaultValue={from ?? ""}
+                          searchable
+                          searchPlaceholder="Anket veya ders ara…"
+                          className="min-w-0 flex-1"
+                        />
+                        <button type="submit" className={buttonClass("outline")}>
+                          Soruları göster
+                        </button>
+                      </form>
+                      {from && (
+                        <ActionForm action={importQuestions} className="mt-4">
+                          <input type="hidden" name="from" value={from} />
+                          {fromQuestions.length === 0 ? (
+                            <p className="text-sm text-muted">Bu ankette soru yok.</p>
+                          ) : (
+                            <ul className="space-y-1">
+                              {fromQuestions.map((q, index) => (
+                                <li key={q.id}>
+                                  <label className="flex cursor-pointer items-start gap-3 rounded-lg px-2.5 py-2 text-sm hover:bg-surface">
+                                    <input type="checkbox" name="questionIds" value={q.id} defaultChecked className="mt-0.5 size-4 shrink-0 accent-brand" />
+                                    <span className="w-5 shrink-0 text-right font-bold tabular-nums text-muted">{index + 1}</span>
+                                    <span className="min-w-0 font-semibold text-ink">{q.textTr}</span>
+                                  </label>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <p className="mt-3 text-xs text-muted">Seçilenler bu anketin sonuna eklenir. Koşullu bir soru, bağlı olduğu soruyla birlikte alınırsa koşulunu korur.</p>
+                          <SubmitButton className="mt-3">
+                            <Download className="size-4" /> Seçilenleri ekle
+                          </SubmitButton>
+                        </ActionForm>
+                      )}
+                    </>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
 
       <Card padded={false}>
         {questions.length === 0 ? (

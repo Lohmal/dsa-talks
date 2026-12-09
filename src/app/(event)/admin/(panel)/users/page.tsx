@@ -8,6 +8,7 @@ import { canManageUser, isSuper, roleOf } from "@/lib/access";
 import { listDepartments } from "@/lib/editions";
 import { Badge, Card, Field, PageHeader, buttonClass, inputClass } from "@/components/admin/ui";
 import SearchBox from "@/components/admin/SearchBox";
+import PanelButtons from "@/components/admin/PanelButtons";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import RightsFields from "@/components/admin/RightsFields";
 import { createUser, deleteUser, updateUser } from "@/app/(event)/admin/actions";
@@ -82,30 +83,36 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
       )}
 
       {(isSuper(me) || givable.length > 0) && (
-        <details className="group" open={Boolean(box)}>
-          <summary className={`${buttonClass()} cursor-pointer list-none group-open:mb-4 [&::-webkit-details-marker]:hidden`}>
-            <UserPlus className="size-4" /> Yönetici ekle
-          </summary>
-          <Card title="Yeni yönetici">
-            <ActionForm action={createUser}>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="Ad soyad">
-                  <input name="name" required className={inputClass} />
-                </Field>
-                <Field label="E-posta">
-                  <input name="email" type="email" required className={inputClass} />
-                </Field>
-                <Field label="Şifre" hint="En az 8 karakter.">
-                  <input name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
-                </Field>
-              </div>
-              {rights()}
-              <SubmitButton className="mt-4">
-                <UserPlus className="size-4" /> Yöneticiyi ekle
-              </SubmitButton>
-            </ActionForm>
-          </Card>
-        </details>
+        <PanelButtons
+          initial={box ? "new" : null}
+          panels={[
+            {
+              key: "new",
+              label: "Yönetici ekle",
+              icon: <UserPlus className="size-4" />,
+              primary: true,
+              content: (
+              <ActionForm action={createUser}>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Ad soyad">
+                    <input name="name" required className={inputClass} />
+                  </Field>
+                  <Field label="E-posta">
+                    <input name="email" type="email" required className={inputClass} />
+                  </Field>
+                  <Field label="Şifre" hint="En az 8 karakter.">
+                    <input name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
+                  </Field>
+                </div>
+                {rights()}
+                <SubmitButton className="mt-4">
+                  <UserPlus className="size-4" /> Yöneticiyi ekle
+                </SubmitButton>
+              </ActionForm>
+              ),
+            },
+          ]}
+        />
       )}
 
       <Card padded={false}>

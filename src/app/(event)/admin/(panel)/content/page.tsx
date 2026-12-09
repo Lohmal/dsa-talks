@@ -30,6 +30,8 @@ const SURVEY_ONLY_HIDDEN = [
   ...["eventLogoDark", "websiteUrl", "universityUrl", "departmentUrl", "instagram", "linkedin", "github", "youtube", "x", "facebook", "mapQuery"].map(
     (key) => `site.${key}`,
   ),
+  // A course has no speaker, talk, date or venue rows on its survey.
+  ...["speaker", "talk", "dateTime", "venue"].map((key) => `messages.survey.info.${key}`),
 ];
 
 // Everything the chosen year shows on the site: texts in both languages, contact details,

@@ -64,6 +64,10 @@ export default async function SettingsPage() {
   const suggested = suggestions(settings);
   const responsesOf = (id: string) => counts.find((c) => c.sessionId === id)?._count._all ?? 0;
   const showTalks = !settings.event.surveyOnly || settings.mode === "SESSION";
+  // A course survey has no speakers, date or venue; the certificate fields only matter while it gives
+  // certificates. Hidden fields are sent unchanged so saving keeps them.
+  const course = settings.event.surveyOnly === true;
+  const kept = (name: string, value: string | null | undefined) => <input key={name} type="hidden" name={name} value={value ?? ""} />;
 
   return (
     <>
@@ -178,65 +182,98 @@ export default async function SettingsPage() {
       </div>
 
       <Card
-        title="Etkinlik bilgileri"
-        description="Anket sayfasındaki bilgi tablosunda ve toplantı bazındaki sertifikalarda kullanılır."
+        title={course ? "Ders bilgileri" : "Etkinlik bilgileri"}
+        description={
+          course
+            ? "Anket sayfasının üstünde ve sertifikalarda yazan ders adı."
+            : "Anket sayfasındaki bilgi tablosunda ve toplantı bazındaki sertifikalarda kullanılır."
+        }
       >
         <ActionForm action={saveEventInfo}>
-          <fieldset className="min-w-0 mb-5 rounded-xl bg-surface/60 px-4 py-3 ring-1 ring-line">
-            <legend className="px-1 text-sm font-bold text-ink">Ankette gösterilecek satırlar</legend>
-            <p className="mb-2 text-xs text-muted">
-              İşareti kaldırılan satır anket sayfasında görünmez ve boş bırakılabilir (örn. ders anketlerinde konuşmacı, tarih ve yer).
-            </p>
-            <div className="flex flex-wrap gap-x-6 gap-y-2">
-              {(
-                [
-                  ["showEventName", "Etkinlik adı", settings.showEventName],
-                  ["showSpeaker", "Konuşmacı", settings.showSpeaker],
-                  ["showDateTime", "Tarih ve saat", settings.showDateTime],
-                  ["showVenue", "Etkinlik yeri", settings.showVenue],
-                ] as const
-              ).map(([name, label, value]) => (
-                <label key={name} className="flex min-h-10 items-center gap-2 text-sm font-semibold text-ink">
-                  <input type="checkbox" name={name} defaultChecked={value !== false} className="size-4 accent-brand" />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          {course && (
+            <>
+              {kept("speakersText", settings.speakersText)}
+              {kept("eventDateTr", settings.eventDateTr)}
+              {kept("eventDateEn", settings.eventDateEn)}
+              {kept("venueTr", settings.venueTr)}
+              {kept("venueEn", settings.venueEn)}
+              {settings.showEventName !== false && kept("showEventName", "on")}
+              {settings.showSpeaker !== false && kept("showSpeaker", "on")}
+              {settings.showDateTime !== false && kept("showDateTime", "on")}
+              {settings.showVenue !== false && kept("showVenue", "on")}
+            </>
+          )}
+          {!certificates && (
+            <>
+              {kept("certificateDate", settings.certificateDate)}
+              {kept("certificateLogo", settings.certificateLogo)}
+            </>
+          )}
+          {!course && (
+            <fieldset className="min-w-0 mb-5 rounded-xl bg-surface/60 px-4 py-3 ring-1 ring-line">
+              <legend className="px-1 text-sm font-bold text-ink">Ankette gösterilecek satırlar</legend>
+              <p className="mb-2 text-xs text-muted">
+                İşareti kaldırılan satır anket sayfasında görünmez ve boş bırakılabilir (örn. ders anketlerinde konuşmacı, tarih ve yer).
+              </p>
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                {(
+                  [
+                    ["showEventName", "Etkinlik adı", settings.showEventName],
+                    ["showSpeaker", "Konuşmacı", settings.showSpeaker],
+                    ["showDateTime", "Tarih ve saat", settings.showDateTime],
+                    ["showVenue", "Etkinlik yeri", settings.showVenue],
+                  ] as const
+                ).map(([name, label, value]) => (
+                  <label key={name} className="flex min-h-10 items-center gap-2 text-sm font-semibold text-ink">
+                    <input type="checkbox" name={name} defaultChecked={value !== false} className="size-4 accent-brand" />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Etkinlik adı">
+            <Field label={course ? "Ders adı" : "Etkinlik adı"}>
               <input name="eventName" defaultValue={settings.eventName} className={inputClass} />
             </Field>
-            <Field label="Konuşmacılar" hint="Toplantı bazında modda “Konuşmacı” satırında görünür.">
-              <input name="speakersText" defaultValue={settings.speakersText} className={inputClass} />
-            </Field>
-            <Field label="Tarih ve saat (TR)">
-              <input name="eventDateTr" defaultValue={settings.eventDateTr} className={inputClass} />
-            </Field>
-            <Field label="Tarih ve saat (EN)">
-              <input name="eventDateEn" defaultValue={settings.eventDateEn} className={inputClass} />
-            </Field>
-            <Field label="Etkinlik yeri (TR)">
-              <input name="venueTr" defaultValue={settings.venueTr} className={inputClass} />
-            </Field>
-            <Field label="Etkinlik yeri (EN)">
-              <input name="venueEn" defaultValue={settings.venueEn} className={inputClass} />
-            </Field>
-            <Field
-              label="Sertifikadaki tarih"
-              hint="Toplantı bazındaki sertifikalarda yazar (İngilizce). Konuşmacı bazında oturum tarihi kullanılır."
-            >
-              <input name="certificateDate" defaultValue={settings.certificateDate} className={inputClass} />
-            </Field>
-            <Field
-              label="Sertifikadaki ikinci logo"
-              hint="Üniversite logosunun yanında çıkar. Boş bırakılırsa DSATalks için DSATalks logosu, diğerlerinde yalnızca üniversite logosu kullanılır."
-            >
-              <FileField name="certificateLogo" defaultValue={settings.certificateLogo ?? ""} as="png" />
-            </Field>
+            {!course && (
+              <>
+                <Field label="Konuşmacılar" hint="Toplantı bazında modda “Konuşmacı” satırında görünür.">
+                  <input name="speakersText" defaultValue={settings.speakersText} className={inputClass} />
+                </Field>
+                <Field label="Tarih ve saat (TR)">
+                  <input name="eventDateTr" defaultValue={settings.eventDateTr} className={inputClass} />
+                </Field>
+                <Field label="Tarih ve saat (EN)">
+                  <input name="eventDateEn" defaultValue={settings.eventDateEn} className={inputClass} />
+                </Field>
+                <Field label="Etkinlik yeri (TR)">
+                  <input name="venueTr" defaultValue={settings.venueTr} className={inputClass} />
+                </Field>
+                <Field label="Etkinlik yeri (EN)">
+                  <input name="venueEn" defaultValue={settings.venueEn} className={inputClass} />
+                </Field>
+              </>
+            )}
+            {certificates && (
+              <>
+                <Field
+                  label="Sertifikadaki tarih"
+                  hint="Toplantı bazındaki sertifikalarda yazar (İngilizce). Konuşmacı bazında oturum tarihi kullanılır."
+                >
+                  <input name="certificateDate" defaultValue={settings.certificateDate} className={inputClass} />
+                </Field>
+                <Field
+                  label="Sertifikadaki ikinci logo"
+                  hint="Üniversite logosunun yanında çıkar. Boş bırakılırsa DSATalks için DSATalks logosu, diğerlerinde yalnızca üniversite logosu kullanılır."
+                >
+                  <FileField name="certificateLogo" defaultValue={settings.certificateLogo ?? ""} as="png" />
+                </Field>
+              </>
+            )}
           </div>
           <SubmitButton tone="navy" className="mt-5">
-            Bilgileri kaydet
+            Kaydet
           </SubmitButton>
         </ActionForm>
       </Card>

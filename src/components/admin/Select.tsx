@@ -196,6 +196,8 @@ export default function Select({
         <div
           ref={popover}
           style={place}
+          // Inside a <label> (Field) a click would be passed on to the button and reopen the list.
+          onClick={(event) => event.preventDefault()}
           className="fixed z-50 flex flex-col overflow-hidden rounded-xl bg-white shadow-xl shadow-ink/15 ring-1 ring-ink/10"
         >
           {searchable && (
