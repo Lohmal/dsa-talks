@@ -62,7 +62,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
           event.template === "CONFERENCE"
             ? "Konferans: sitenin ana sayfası ve sayfaları"
             : isCourse
-              ? `Yalnızca anket: /etkinlikler/${event.slug}/anket (sitede görünmez; aynı yılda birden fazla anket açılabilir)`
+              ? `Yalnızca anket: /anketler/${event.slug} (sitede görünmez; aynı yılda birden fazla anket açılabilir)`
               : `Etkinlik sayfası: /etkinlikler/${event.slug}`
         }
         actions={<Badge tone="navy">Sertifika: {event.certificatePrefix}-YIL-XXXXXX</Badge>}
@@ -205,7 +205,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
                     </Field>
                     <Field
                       label="Kısa adres (isteğe bağlı)"
-                      hint={`/etkinlikler/${event.slug}/anket/kisa-ad — boş bırakılırsa anket adından veya kaynaktan otomatik oluşur.`}
+                      hint={`${isCourse ? `/anketler/${event.slug}` : `/etkinlikler/${event.slug}/anket`}/kisa-ad — boş bırakılırsa anket adından veya kaynaktan otomatik oluşur.`}
                     >
                       <input name="surveySlug" placeholder="donem-sonu" className={inputClass} />
                     </Field>

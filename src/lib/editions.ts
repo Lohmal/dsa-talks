@@ -115,7 +115,12 @@ export function eventContent(edition: Edition): EventContent {
 export function surveyPath(edition: EditionListItem): string | null {
   const current = edition.year === edition.event.currentYear;
   if (edition.event.template === "CONFERENCE") return current ? "/anket" : null;
-  const base = current ? `/etkinlikler/${edition.event.slug}/anket` : `/etkinlikler/${edition.event.slug}/${edition.year}/anket`;
+  // A course (survey-only event) has no public page; its surveys live under /anketler.
+  const base = edition.event.surveyOnly
+    ? `/anketler/${edition.event.slug}${current ? "" : `/${edition.year}`}`
+    : current
+      ? `/etkinlikler/${edition.event.slug}/anket`
+      : `/etkinlikler/${edition.event.slug}/${edition.year}/anket`;
   return edition.surveySlug ? `${base}/${edition.surveySlug}` : base;
 }
 

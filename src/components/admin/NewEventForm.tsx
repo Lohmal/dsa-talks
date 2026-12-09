@@ -116,7 +116,8 @@ export default function NewEventForm({
           <span className="min-w-0 truncate">
             Gelişmiş
             <span className="ml-2 font-medium text-muted">
-              /etkinlikler/{shownSlug || "…"} · önek {shownPrefix || "…"} · {year}
+              {box?.kind === "EVENTS" && !surveyOnly ? "/etkinlikler/" : "/anketler/"}
+              {shownSlug || "…"} · önek {shownPrefix || "…"} · {year}
             </span>
           </span>
         </summary>
