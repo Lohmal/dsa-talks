@@ -351,16 +351,20 @@ export async function updateQuestion(_: ActionState, formData: FormData) {
   const before = all.find((q) => q.id === id.data);
   if (!before) return fail("Soru bulunamadı.");
   const moved: { id: string; showIf: QuestionConditionData }[] = [];
-  const broken: number[] = [];
-  all.forEach((dep, index) => {
+  const broken: string[] = [];
+  all.forEach((dep) => {
     const condition = dep.showIf?.questionId === id.data ? normalizeCondition(dep.showIf) : null;
     if (!condition) return;
     const next = remapCondition(condition, before, result.data);
-    if (!next) broken.push(index + 1);
+    if (!next) broken.push(`“${dep.textTr.length > 50 ? `${dep.textTr.slice(0, 49)}…` : dep.textTr}”`);
     else if (JSON.stringify(next) !== JSON.stringify(condition)) moved.push({ id: dep.id, showIf: next });
   });
   if (broken.length) {
-    return fail(`Bu değişiklik ${broken.join(", ")}. sorunun koşulunu bozuyor; önce o sorunun koşulunu değiştirin veya kaldırın.`);
+    return fail(`Bu değişiklik şu koşullu soruların bağlı olduğu seçeneği kaldırıyor: ${broken.join(", ")}. Önce onların koşulunu değiştirin veya kaldırın.`);
+  }
+  if (before.sectionId !== result.data.sectionId) {
+    const lost = await brokenRatingConditions(edition.id, { questionSection: { questionId: id.data, sectionId: result.data.sectionId } });
+    if (lost.length) return brokenMessage(lost);
   }
   await db.$transaction([
     db.question.updateMany({ where: { id: id.data, editionId: edition.id }, data: result.data }),
@@ -442,6 +446,45 @@ export async function moveQuestion(_: ActionState, formData: FormData) {
   return null;
 }
 
+// Follow-up questions shown "when question X gets these points" that a change of scale would
+// leave waiting for points the scale no longer has: they would never show again. A change is
+// given as what it would be: a section's new scale, a scale's new size, a question's new
+// section, a section removed (its questions go to the untitled part, on the built-in scale).
+type ScaleChange = {
+  sectionScale?: { sectionId: string; scaleId: string | null };
+  scalePoints?: { scaleId: string; points: number };
+  questionSection?: { questionId: string; sectionId: string | null };
+  removedSection?: string;
+};
+async function brokenRatingConditions(editionId: string, change: ScaleChange) {
+  const [questions, sections, scales] = await Promise.all([
+    db.question.findMany({ where: { editionId }, orderBy: { order: "asc" } }),
+    db.section.findMany({ where: { editionId }, select: { id: true, scaleId: true } }),
+    db.ratingScale.findMany({ select: { id: true, points: true } }),
+  ]);
+  const scaleOf = new Map(sections.filter((x) => x.id !== change.removedSection).map((x) => [x.id, x.scaleId]));
+  if (change.sectionScale) scaleOf.set(change.sectionScale.sectionId, change.sectionScale.scaleId);
+  const size = new Map(scales.map((x) => [x.id, x.points.length]));
+  if (change.scalePoints) size.set(change.scalePoints.scaleId, change.scalePoints.points);
+  const pointsOfQuestion = (q: (typeof questions)[number]) => {
+    const sectionId = change.questionSection?.questionId === q.id ? change.questionSection.sectionId : q.sectionId;
+    const scaleId = sectionId ? scaleOf.get(sectionId) : null;
+    return (scaleId && size.get(scaleId)) || DEFAULT_SCALE.points.length;
+  };
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  return questions.flatMap((q) => {
+    const parent = q.showIf ? byId.get(q.showIf.questionId) : undefined;
+    if (!parent || parent.type !== "RATING") return [];
+    const points = pointsOfQuestion(parent);
+    const lost = q.showIf!.ratings.filter((n) => n > points);
+    if (!lost.length) return [];
+    const short = (t: string) => (t.length > 50 ? `${t.slice(0, 49)}…` : t);
+    return [`“${short(q.textTr)}” (“${short(parent.textTr)}” sorusunda ${lost.join(", ")} puan bekliyor; yeni ölçek ${points} puanlı)`];
+  });
+}
+const brokenMessage = (broken: string[]) =>
+  fail(`Bu değişiklik şu koşullu soruları hiç gösterilmez hâle getirir: ${broken.join("; ")}. Önce o soruların koşulunu değiştirin.`);
+
 // ── Question sections (pages of a survey) ─────────────────────────────────────────────
 
 const section = z.object({
@@ -494,6 +537,8 @@ export async function updateSection(_: ActionState, formData: FormData) {
   if (!result.data) return fail(result.error!);
   const id = text(formData, "id");
   if (!objectId.safeParse(id).success) return fail("Soru bölümü bulunamadı.");
+  const lost = await brokenRatingConditions(edition.id, { sectionScale: { sectionId: id, scaleId: result.data.scaleId } });
+  if (lost.length) return brokenMessage(lost);
   const { count } = await db.section.updateMany({ where: { id, editionId: edition.id }, data: result.data });
   return count ? ok("Soru bölümü kaydedildi.") : fail("Soru bölümü bulunamadı.");
 }
@@ -505,6 +550,8 @@ export async function deleteSection(_: ActionState, formData: FormData) {
   if (!edition) return YEAR_CHANGED;
   const id = text(formData, "id");
   if (!objectId.safeParse(id).success) return fail("Soru bölümü bulunamadı.");
+  const lost = await brokenRatingConditions(edition.id, { removedSection: id });
+  if (lost.length) return brokenMessage(lost);
   await db.$transaction([
     db.question.updateMany({ where: { editionId: edition.id, sectionId: id }, data: { sectionId: null } }),
     db.section.deleteMany({ where: { id, editionId: edition.id } }),
@@ -569,6 +616,11 @@ export async function updateScale(_: ActionState, formData: FormData) {
   const result = readScale(formData);
   if (!result.data) return fail(result.error!);
   if (await scaleLocked(viewer, id)) return fail("Bu ölçeği göremediğiniz bir anket de kullanıyor; değiştirmek için bir süper admine başvurun.");
+  const users = [...new Set((await db.section.findMany({ where: { scaleId: id }, select: { editionId: true } })).map((x) => x.editionId))];
+  for (const editionId of users) {
+    const lost = await brokenRatingConditions(editionId, { scalePoints: { scaleId: id, points: result.data.points.length } });
+    if (lost.length) return brokenMessage(lost);
+  }
   const { count } = await db.ratingScale.updateMany({ where: { id }, data: result.data });
   return count ? ok("Puan ölçeği kaydedildi.") : fail("Puan ölçeği bulunamadı.");
 }

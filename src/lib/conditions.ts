@@ -79,21 +79,22 @@ export function isQuestionVisible(
 
 type ParentShape = { type: "RATING" | "TEXT" | "CHOICE"; options: { tr: string }[]; allowOther: boolean };
 
-// A condition after its parent question was edited, or null when it can no longer hold (the
-// parent became another type, or every option it waited for is gone). A renamed option (its
-// old text gone, a new text at the same place) keeps the condition under its new text.
+// A condition after its parent question was edited, or null when it no longer holds as it was
+// set: the parent became another type, or an option (or the "other" field) it waits for is
+// gone. A renamed option (its old text gone, a new text at the same place) keeps the condition
+// under its new text.
 export function remapCondition(condition: QuestionConditionData, before: ParentShape, after: ParentShape): QuestionConditionData | null {
   if (after.type !== before.type || after.type === "TEXT") return null;
   if (after.type === "RATING") return condition.ratings.length ? condition : null;
   const oldTexts = new Set(before.options.map((o) => o.tr));
   const newTexts = new Set(after.options.map((o) => o.tr));
-  const choices = condition.choices.flatMap((choice) => {
-    if (newTexts.has(choice)) return [choice];
+  const choices = condition.choices.map((choice) => {
+    if (newTexts.has(choice)) return choice;
     const renamed = after.options[before.options.findIndex((o) => o.tr === choice)]?.tr;
-    return renamed && !oldTexts.has(renamed) ? [renamed] : [];
+    return renamed && !oldTexts.has(renamed) ? renamed : null;
   });
-  const other = condition.other && after.allowOther;
-  return choices.length || other ? { ...condition, choices: [...new Set(choices)], other } : null;
+  if (choices.includes(null) || (condition.other && !after.allowOther)) return null;
+  return { ...condition, choices: [...new Set(choices as string[])] };
 }
 
 // True if pointing `questionId` to `parentId` would form a cycle (including self-reference).
