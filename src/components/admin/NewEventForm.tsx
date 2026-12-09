@@ -60,6 +60,9 @@ export default function NewEventForm({
   const copying = copyFrom !== "";
   // Course and sample boxes hold surveys only; several surveys in one year need survey-only too.
   const mustBeSurveyOnly = selected?.multiSurvey === true || (box !== undefined && box.kind !== "EVENTS");
+  // The words follow what is being opened: a course survey, or an event (with its page).
+  const course = mustBeSurveyOnly || surveyOnly;
+  const eventsBox = boxes.some((b) => b.kind === "EVENTS");
 
   const onCopyChange = (next: string) => {
     setCopyFrom(next);
@@ -70,7 +73,7 @@ export default function NewEventForm({
   return (
     <ActionForm action={action} className="space-y-4">
       {boxes.length > 1 ? (
-        <Field label="Bölüm" hint="Etkinlik veya ders bu bölümde durur; bölümün adminleri görür.">
+        <Field label="Bölüm" hint={`${eventsBox ? "Etkinlik veya ders" : "Ders"} bu bölümde durur; bölümün adminleri görür.`}>
           <Select
             name="departmentId"
             label="Bölüm"
@@ -81,7 +84,7 @@ export default function NewEventForm({
               if (
                 chosen?.dimmed &&
                 !window.confirm(
-                  `“${chosen.name}” bölümünü görmek istemediğinizi seçmiştiniz; burada oluşturulan etkinlik listelerinizde görünmez. Yine de bu bölüm seçilsin mi?`,
+                  `“${chosen.name}” bölümünü görmek istemediğinizi seçmiştiniz; burada oluşturulan ${course ? "ders" : "etkinlik"} listelerinizde görünmez. Yine de bu bölüm seçilsin mi?`,
                 )
               ) {
                 return;
@@ -137,8 +140,12 @@ export default function NewEventForm({
       {copyOptions.length > 1 && (
         <div className="rounded-2xl bg-surface p-4 ring-1 ring-line">
           <Field
-            label="Şu etkinlikten / dersten kopyala (isteğe bağlı)"
-            hint="Başka bir dersin tüm anketlerini (ör. Dönem İçi + Dönem Sonu + AKTS) veya tek bir anketi yeni etkinliğe kopyalayabilirsiniz."
+            label={course ? "Şu dersten veya örnek anketten kopyala (isteğe bağlı)" : "Şu etkinlikten kopyala (isteğe bağlı)"}
+            hint={
+              course
+                ? "Başka bir dersin tüm anketlerini (ör. Dönem İçi + Dönem Sonu + AKTS) veya tek bir anketi yeni derse kopyalayabilirsiniz."
+                : "Başka bir etkinliğin metinlerini, anket sorularını ve kurullarını yeni etkinliğe kopyalayabilirsiniz."
+            }
           >
             <Select
               name="copyFrom"
@@ -147,7 +154,7 @@ export default function NewEventForm({
               value={copyFrom}
               onChange={onCopyChange}
               searchable
-              searchPlaceholder="Etkinlik, ders veya anket ara…"
+              searchPlaceholder={course ? "Ders veya anket ara…" : "Etkinlik ara…"}
             />
           </Field>
 
@@ -156,7 +163,7 @@ export default function NewEventForm({
               <legend className="mb-2 text-xs font-extrabold uppercase tracking-wider text-muted">Kopyalanacaklar</legend>
               <label className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
                 <input type="checkbox" name="copyTexts" defaultChecked className="size-4 accent-brand" />
-                Metinler ve başlıklar (ders adı yeni adla güncellenir)
+                Metinler ve başlıklar ({course ? "ders" : "etkinlik"} adı yeni adla güncellenir)
               </label>
               <label className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
                 <input type="checkbox" name="copyQuestions" defaultChecked className="size-4 accent-brand" />
@@ -176,7 +183,7 @@ export default function NewEventForm({
                 />
                 Katılımcı ve sertifika ayarları (anonimlik, e-posta uzantıları)
               </label>
-              {!surveyOnly && (
+              {!course && (
                 <label className="flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line">
                   <input type="checkbox" name="copyCommittees" defaultChecked className="size-4 accent-brand" />
                   Kurullar

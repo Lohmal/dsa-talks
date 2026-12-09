@@ -13,7 +13,15 @@ import { resetContent, saveContent } from "@/app/(event)/admin/actions";
 export const metadata = { title: "İçerik" };
 
 // Of "Genel (ad, tarih, yer)" a course survey keeps only the name.
-const SURVEY_ONLY_LABELS = { "messages.meta": "Anket adı" };
+// A course survey's names for the parts that speak of an event.
+const SURVEY_ONLY_LABELS = {
+  "messages.meta": "Anket adı",
+  "messages.meta.name": "Ders adı",
+  "messages.survey.info.eventName": "“Ders” etiketi (anketin üstündeki bilgi satırı)",
+  "messages.mail": "Sertifika e-postası ({event} = ders adı, {name} = katılımcı)",
+  "messages.survey.backHome": "“Sayfaya dön” bağlantısı ({event} = ders adı)",
+  "site.eventLogo": "Ders logosu (yüklenirse ders adının yerine çıkar; boşsa ad yazıyla görünür)",
+};
 
 // A survey-only event (e.g. a course survey) has no event page: its parts are not offered. They
 // stay saved as they are; only what the survey page, its certificate and e-mail use remains: the
@@ -35,6 +43,10 @@ const SURVEY_ONLY_HIDDEN = [
   ),
   // A course has no speaker, talk, date or venue rows on its survey.
   ...["speaker", "talk", "dateTime", "venue"].map((key) => `messages.survey.info.${key}`),
+  // Nor speaker windows (the survey is open for the whole course) or talks on its certificate.
+  ...["waitingTitle", "waitingText", "next"].map((key) => `messages.survey.${key}`),
+  ...["attendingTalk", "attendingTalks", "by", "and"].map((key) => `messages.certificate.${key}`),
+  "messages.mail.talk",
 ];
 
 // Everything the chosen year shows on the site: texts in both languages, contact details,

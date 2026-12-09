@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CalendarPlus, ChevronDown, ExternalLink, Pencil, Star, Trash2, Users } from "lucide-react";
 import { db } from "@/lib/db";
-import { canDeleteEvent, isSuper } from "@/lib/access";
+import { canDeleteEvent } from "@/lib/access";
 import { editionLabel, editionPath, surveyPath } from "@/lib/editions";
 import { copyOptionsOf, eventForms, newEventCopyOptions } from "@/lib/adminEvents";
 import { Badge, Card, Field, PageHeader, inputClass } from "@/components/admin/ui";
@@ -32,6 +32,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
   const responsesOf = (id: string) => counts.find((c) => c.editionId === id)?._count._all ?? 0;
   const nextYear = new Date().getFullYear() + 1;
   const surveysOnly = !events.some((event) => !event.surveyOnly);
+  const eventsAllowed = forms.creatable.some((box) => box.kind === "EVENTS");
   const peopleOf = (event: (typeof events)[number]) => members[event.departmentId ?? ""] ?? [];
   const boxChoices = (event: (typeof events)[number]) =>
     boxes.filter((box) => box.id === event.departmentId || forms.creatable.some((c) => c.id === box.id));
@@ -370,8 +371,13 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
       {forms.creatable.length > 0 && (
         <div id="yeni" className="scroll-mt-6">
           <Card
-            title={surveysOnly && !isSuper(viewer) ? "Yeni ders anketi" : "Yeni etkinlik"}
-            description="Tek sayfalık etkinlik şablonuyla açılır (DSATalks gibi) ve /etkinlikler sayfasında listelenir. Ders anketi gibi yalnızca anketi kullanılacaksa “Yalnızca anket”i işaretleyin. Örnek anketlerden veya mevcut bir dersin tüm anketlerini tek seferde kopyalayarak da başlayabilirsiniz."
+            // Someone who may open only courses is not told about the events page.
+            title={eventsAllowed ? "Yeni etkinlik veya ders anketi" : "Yeni ders anketi"}
+            description={
+              eventsAllowed
+                ? "Etkinlikler bölümünde açılan etkinlik tek sayfalık şablonla açılır (DSATalks gibi) ve /etkinlikler sayfasında listelenir; ders bölümlerinde açılan her şey ders anketidir ve /anketler/<ad> adresinde açılır. Örnek anketlerden veya mevcut bir dersin bütün anketlerini kopyalayarak da başlayabilirsiniz."
+                : "Ders anketi /anketler/<ders-adı> adresinde açılır. Örnek anketlerden (Dönem İçi, Dönem Sonu, AKTS) ya da mevcut bir dersin bütün anketlerini tek seferde kopyalayarak başlayabilirsiniz."
+            }
           >
             <NewEventForm
               action={createEvent}

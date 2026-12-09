@@ -38,6 +38,8 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
   const lastDay = countSince(responses, 24);
   const exportHref = `/admin/export${scope === "all" ? "" : `?scope=${scope}`}`;
 
+  // A course survey (survey-only) is open for the whole course: no speaker windows to show.
+  const course = edition.event.surveyOnly === true;
   const bySession = sessions.map((session) => {
     const own = responses.filter((r) => r.sessionId === session.id);
     return { session, count: own.length, average: overallAverage(ratingStats(own, questions, scales)) };
@@ -50,7 +52,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
         description="Anket yanıtları, memnuniyet ortalamaları ve sertifika gönderimleri."
         actions={
           <>
-            <ScopeSelect value={scope} options={options} />
+            {!course && <ScopeSelect value={scope} options={options} />}
             <DownloadButton href={exportHref} fileName={`${editionFileSlug(edition)}-anket.xlsx`} tone="navy" icon="excel">
               Excel
             </DownloadButton>
@@ -58,7 +60,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
         }
       />
 
-      <StatusBanner state={state} />
+      <StatusBanner state={state} course={course} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi icon={MessageSquareText} label="Toplam yanıt" value={String(responses.length)} note={`Son 24 saatte ${lastDay}`} />
@@ -125,31 +127,33 @@ export default async function Dashboard({ searchParams }: PageProps<"/admin">) {
           </Card>
         ))}
 
-      <div className="grid gap-6 xl:grid-cols-[1.2fr_1fr]">
-        <Card title="Konuşmacı oturumları" description="Konuşmacı bazında moddaki zaman aralıkları" padded={false}>
-          {bySession.length === 0 ? (
-            <div className="p-5">
-              <EmptyState>Henüz oturum eklenmedi. Anket Ayarları’ndan ekleyebilirsiniz.</EmptyState>
-            </div>
-          ) : (
-            <ul className="divide-y divide-line">
-              {bySession.map(({ session, count, average }) => (
-                <li key={session.id} className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
-                  <div className="min-w-0">
-                    <p className="truncate font-bold text-ink">{talkTitles(sessionTalks(session), "tr")}</p>
-                    <p className="mt-0.5 truncate text-sm text-muted">
-                      {speakerNames(sessionTalks(session))} · {formatRange(session.startsAt, session.endsAt, "tr")}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="font-extrabold text-ink">{count} yanıt</p>
-                    <p className="text-sm text-muted">{average === null ? "–" : `${average.toFixed(2)} / 5`}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+      <div className={course ? "" : "grid gap-6 xl:grid-cols-[1.2fr_1fr]"}>
+        {!course && (
+          <Card title="Konuşmacı oturumları" description="Konuşmacı bazında moddaki zaman aralıkları" padded={false}>
+            {bySession.length === 0 ? (
+              <div className="p-5">
+                <EmptyState>Henüz oturum eklenmedi. Anket Ayarları’ndan ekleyebilirsiniz.</EmptyState>
+              </div>
+            ) : (
+              <ul className="divide-y divide-line">
+                {bySession.map(({ session, count, average }) => (
+                  <li key={session.id} className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-ink">{talkTitles(sessionTalks(session), "tr")}</p>
+                      <p className="mt-0.5 truncate text-sm text-muted">
+                        {speakerNames(sessionTalks(session))} · {formatRange(session.startsAt, session.endsAt, "tr")}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="font-extrabold text-ink">{count} yanıt</p>
+                      <p className="text-sm text-muted">{average === null ? "–" : `${average.toFixed(2)} / 5`}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
 
         <Card
           title="Son yanıtlar"
@@ -229,8 +233,8 @@ function Kpi({
   );
 }
 
-function StatusBanner({ state }: { state: Awaited<ReturnType<typeof getSurveyState>> }) {
-  const mode = state.settings.mode === "EVENT" ? "Toplantı bazında" : "Konuşmacı bazında";
+function StatusBanner({ state, course }: { state: Awaited<ReturnType<typeof getSurveyState>>; course: boolean }) {
+  const mode = course ? null : state.settings.mode === "EVENT" ? "Toplantı bazında" : "Konuşmacı bazında";
   let tone: "green" | "amber" | "red" = "red";
   let title = "Anket kapalı";
   let detail = "Katılımcılar “Kayıt süresi sona erdi” mesajını görüyor.";
@@ -260,7 +264,7 @@ function StatusBanner({ state }: { state: Awaited<ReturnType<typeof getSurveySta
         </span>
         <div>
           <p className="font-extrabold text-ink">
-            {title} <span className="ml-1 text-sm font-semibold text-muted">· {mode}</span>
+            {title} {mode && <span className="ml-1 text-sm font-semibold text-muted">· {mode}</span>}
           </p>
           <p className="mt-0.5 text-sm text-muted">{detail}</p>
         </div>
