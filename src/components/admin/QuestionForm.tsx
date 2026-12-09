@@ -170,6 +170,19 @@ export default function QuestionForm({
           Zorunlu soru
         </label>
 
+        {type === "RATING" && (
+          <p className="rounded-xl bg-surface px-4 py-3 text-sm text-muted ring-1 ring-line sm:col-span-2">
+            Puan ölçeği:{" "}
+            <strong className="text-ink">
+              {sections.find((section) => section.id === sectionId)?.scaleName ?? DEFAULT_SCALE.name}
+            </strong>
+            . Ölçek sorunun bölümüne göre belirlenir; aynı bölümdeki bütün puanlı sorular aynı ölçekle sorulur.{" "}
+            {sections.length
+              ? "Başka ölçek için soruyu o ölçekteki bir bölüme koyun ya da bölümün ölçeğini “Bölümü düzenle”den değiştirin."
+              : "Başka bir ölçek için önce “Yeni soru bölümü” ile bir bölüm ekleyip ölçeğini seçin; sonra soruyu o bölüme koyun."}
+          </p>
+        )}
+
         {type === "CHOICE" && (
           <>
             <fieldset className="min-w-0 sm:col-span-2">
