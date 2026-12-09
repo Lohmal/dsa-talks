@@ -278,12 +278,12 @@ function SurveyForm({
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
 
       {multi && (
-        <div className="space-y-2" aria-live="polite">
+        <div className="space-y-2 rounded-2xl bg-white px-5 py-4 shadow-sm ring-1 ring-line" aria-live="polite">
           <p className="text-sm font-bold text-ink">
             {m.survey.stepProgress.replace("{n}", String(page + 1)).replace("{total}", String(pages.length))}
             {pages[page].title && <span className="font-semibold text-muted"> · {pages[page].title[locale]}</span>}
           </p>
-          <div className="h-2 overflow-hidden rounded-full bg-white ring-1 ring-line">
+          <div className="h-2 overflow-hidden rounded-full bg-surface ring-1 ring-line">
             <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: `${((page + 1) / pages.length) * 100}%` }} />
           </div>
         </div>
