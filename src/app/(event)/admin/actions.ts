@@ -1112,6 +1112,8 @@ export async function createEvent(_: ActionState, formData: FormData) {
 
   // Multiple surveys in the same year require a survey-only course event; so does a course box.
   const surveyOnly = formData.get("surveyOnly") === "on" || sources.length > 1 || box.kind !== "EVENTS";
+  // Only a course box opens a course; a survey-only event of the events box stays an event.
+  const course = surveyOnly && box.kind === "COURSES";
   const access = await readAccess(viewer, formData, box.id);
   const copyParticipants = sources.length > 0 && formData.get("copyParticipants") === "on";
   const participants = copyParticipants ? null : participantsOf(formData);
@@ -1168,8 +1170,8 @@ export async function createEvent(_: ActionState, formData: FormData) {
     const content = eventDefaults();
     const messages = content.messages as Record<string, Record<string, unknown>>;
     messages.meta = { ...messages.meta, name: { tr: name, en: name } };
-    // A survey-only event is usually a course: its survey reads as a course evaluation.
-    if (surveyOnly) {
+    // A course's survey reads as a course evaluation.
+    if (course) {
       const survey = messages.survey as Record<string, unknown> & { noCertificate: Record<string, unknown> };
       messages.survey = {
         ...survey,
@@ -1197,7 +1199,7 @@ export async function createEvent(_: ActionState, formData: FormData) {
         year,
         content: JSON.parse(JSON.stringify({ ...content, messages, speakers: [] })),
         // A course survey usually gives no certificate; it can be switched on in Anket Ayarları.
-        ...(surveyOnly && { certificates: false, showSpeaker: false, showDateTime: false, showVenue: false }),
+        ...(course && { certificates: false, showSpeaker: false, showDateTime: false, showVenue: false }),
         ...(participants ? participants.data : {}),
         ...access,
         eventName: name,

@@ -33,7 +33,7 @@ const COURSE_LABELS = {
 const SCALE_HIDDEN = ["messages.survey.scale", "messages.survey.scaleHint"];
 
 const SURVEY_ONLY_HIDDEN = [
-  ...["speakers", "committees", "album", "sponsors"],
+  ...["committees", "album", "sponsors"],
   ...["nav", "hero", "info", "about", "speakers", "program", "venue", "footer", "committees", "album", "sponsors", "verify"].map(
     (key) => `messages.${key}`,
   ),
@@ -45,9 +45,11 @@ const SURVEY_ONLY_HIDDEN = [
   ),
 ];
 
-// A course survey also has no speaker, talk, date or venue rows, no speaker windows (it is open
+// A course survey also has no speakers (a survey-only event keeps them: its speaker windows are
+// filled from them), no speaker, talk, date or venue rows, no speaker windows (it is open
 // for the whole course) and no talks on its certificate. A survey-only event keeps these.
 const COURSE_HIDDEN = [
+  "speakers",
   ...["speaker", "talk", "dateTime", "venue"].map((key) => `messages.survey.info.${key}`),
   ...["waitingTitle", "waitingText", "next"].map((key) => `messages.survey.${key}`),
   ...["attendingTalk", "attendingTalks", "by", "and"].map((key) => `messages.certificate.${key}`),

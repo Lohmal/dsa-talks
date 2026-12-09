@@ -63,10 +63,12 @@ export default async function SettingsPage() {
   const certificates = certificatesOn(settings);
   const suggested = suggestions(settings);
   const responsesOf = (id: string) => counts.find((c) => c.sessionId === id)?._count._all ?? 0;
-  const showTalks = !settings.event.surveyOnly || settings.mode === "SESSION";
   // A course survey has no speakers, date or venue; the certificate fields only matter while it gives
   // certificates. Hidden fields are sent unchanged so saving keeps them.
   const course = await isCourse(settings.event);
+  // A course is answered once per address for the whole course: no mode or speaker windows (unless
+  // it was switched to talks before). Events, survey-only ones too, keep both.
+  const showTalks = !course || settings.mode === "SESSION";
   const kept = (name: string, value: string | null | undefined) => <input key={name} type="hidden" name={name} value={value ?? ""} />;
 
   return (
@@ -306,8 +308,6 @@ export default async function SettingsPage() {
           </ActionForm>
         </Card>
 
-        {/* A survey-only event (e.g. a course) collects once per address; the mode and the talk
-            windows only show if it was switched to talks before. */}
         {showTalks && (
           <Card title="Toplama modu" description="Her e-posta adresi kapsam başına bir kez sertifika alır.">
             <ActionForm action={setMode}>
