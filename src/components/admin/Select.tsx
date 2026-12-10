@@ -71,9 +71,11 @@ export default function Select({
         setOpen(false);
       }
     };
-    // The list is placed on the screen (fixed), so it closes when the page scrolls or resizes.
+    // The list is placed on the screen (fixed), so it closes when the page scrolls or resizes;
+    // not while typing in its search box: a phone's keyboard opening resizes and scrolls the page.
     const onMove = (event: Event) => {
-      if (!popover.current?.contains(event.target as Node)) setOpen(false);
+      if (popover.current?.contains(event.target as Node) || popover.current?.contains(document.activeElement)) return;
+      setOpen(false);
     };
     document.addEventListener("pointerdown", onDown);
     window.addEventListener("scroll", onMove, true);
@@ -85,9 +87,10 @@ export default function Select({
     };
   }, [open]);
 
-  // Focus search input when opening a searchable dropdown.
+  // Focus search input when opening a searchable dropdown; not on touch screens, where it would
+  // pop the keyboard up over the list (tapping the search box still does).
   useEffect(() => {
-    if (open && searchable) searchInput.current?.focus();
+    if (open && searchable && !window.matchMedia("(pointer: coarse)").matches) searchInput.current?.focus();
   }, [open, searchable]);
 
   // Keep the highlighted option in view.
