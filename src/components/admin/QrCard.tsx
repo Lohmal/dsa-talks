@@ -27,9 +27,11 @@ function fitFont(ctx: CanvasRenderingContext2D, text: string, weight: number, si
 }
 
 // A print-ready poster: wordmark, the survey's title, the QR code and the address underneath.
-async function posterPng(url: string, name: string, title: Title) {
+// lines: whether the "scan for your certificate" line and the address go under the code; without
+// them the poster ends below the code.
+async function posterPng(url: string, name: string, title: Title, lines: { scan: boolean; address: boolean }) {
   const width = 1200;
-  const height = 1500;
+  const height = lines.scan || lines.address ? 1500 : 1300;
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -68,13 +70,18 @@ async function posterPng(url: string, name: string, title: Title) {
   await QRCode.toCanvas(qr, url, { width: 820, margin: 1, errorCorrectionLevel: "M", color: { dark: NAVY, light: "#ffffff" } });
   ctx.drawImage(qr, (width - 820) / 2, 400);
 
-  ctx.fillStyle = NAVY;
-  ctx.font = `600 34px ${font}`;
-  ctx.fillText("Sertifikanız için QR kodu okutun · Scan for your certificate", width / 2, 1300);
-  ctx.fillStyle = "#5b6478";
-  const address = url.replace(/^https?:\/\//, "");
-  fitFont(ctx, address, 500, 30, font, width - 120);
-  ctx.fillText(address, width / 2, 1360);
+  // With one line left it takes the first line's place.
+  if (lines.scan) {
+    ctx.fillStyle = NAVY;
+    ctx.font = `600 34px ${font}`;
+    ctx.fillText("Sertifikanız için QR kodu okutun · Scan for your certificate", width / 2, 1300);
+  }
+  if (lines.address) {
+    ctx.fillStyle = "#5b6478";
+    const address = url.replace(/^https?:\/\//, "");
+    fitFont(ctx, address, 500, 30, font, width - 120);
+    ctx.fillText(address, width / 2, lines.scan ? 1360 : 1300);
+  }
 
   return canvas.toDataURL("image/png");
 }
@@ -82,6 +89,7 @@ async function posterPng(url: string, name: string, title: Title) {
 export default function QrCard({ url, name, title, fileName }: { url: string; name: string; title: Title; fileName: string }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [lines, setLines] = useState({ scan: true, address: true });
 
   useEffect(() => {
     let cancelled = false;
@@ -137,12 +145,31 @@ export default function QrCard({ url, name, title, fileName }: { url: string; na
           </button>
           <button
             type="button"
-            onClick={async () => download(await posterPng(url, name, title), `${fileName}-anket-afis.png`)}
+            onClick={async () => download(await posterPng(url, name, title, lines), `${fileName}-anket-afis.png`)}
             className={buttonClass("navy")}
           >
             <ImageDown className="size-4" /> Başlıklı afiş (PNG)
           </button>
         </div>
+        <fieldset className="mt-4 space-y-2">
+          <legend className="text-xs font-bold uppercase tracking-wider text-muted">Afişte QR’ın altında</legend>
+          {(
+            [
+              ["scan", "“Sertifikanız için QR kodu okutun · Scan for your certificate” yazısı"],
+              ["address", "Anket adresi"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="flex items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={lines[key]}
+                onChange={(e) => setLines({ ...lines, [key]: e.currentTarget.checked })}
+                className="size-4 accent-brand"
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
         <p className="mt-4 text-sm text-muted">
           QR kod yukarıdaki adrese gider. Adres <code className="font-mono">.env</code> dosyasındaki{" "}
           <code className="font-mono">NEXT_PUBLIC_SITE_URL</code> değeridir; değiştirirseniz siteyi yeniden derleyin.
