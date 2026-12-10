@@ -4,6 +4,7 @@ import SurveyView from "@/components/survey/SurveyView";
 import type { SurveyProps } from "@/components/survey/types";
 import { eventDefaults } from "@/content/event";
 import { certificatesOn, conferenceContent, editionPath, emailDomains, eventContent, type EditionWithEvent } from "@/lib/editions";
+import { answeredOnDevice } from "@/lib/device";
 import { getQuestions, getScales, getSections, getSurveyState } from "@/lib/survey";
 import { scaleById } from "@/lib/scales";
 import { normalizeCondition } from "@/lib/conditions";
@@ -48,6 +49,8 @@ export default async function SurveyPage({ edition }: { edition: EditionWithEven
       status: "waiting",
       next: next ? { talks: toSurveyTalks(sessionTalks(next)), dateTime: range(next.startsAt, next.endsAt) } : null,
     };
+  } else if (state.settings.fullyAnonymous && (await answeredOnDevice(edition.id, state.session?.id ?? null))) {
+    props = { status: "sent", session: state.session !== null };
   } else {
     const { settings, session } = state;
     const talks = session ? sessionTalks(session) : [];
@@ -101,7 +104,8 @@ export default async function SurveyPage({ edition }: { edition: EditionWithEven
           const { hint, points } = scaleById(scales, scaleId);
           return { ...section, scale: { hint, points } };
         }),
-      anonymous: settings.anonymous === true,
+      anonymous: settings.anonymous === true || settings.fullyAnonymous === true,
+      fullyAnonymous: settings.fullyAnonymous === true,
       domains: emailDomains(settings),
     };
   }

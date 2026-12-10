@@ -9,6 +9,7 @@ import { newCertificateNo, newCertificateToken } from "@/lib/certificates";
 import { queueCertificateMail } from "@/lib/mailQueue";
 import { certificatesOn, emailDomains } from "@/lib/editions";
 import { createHmac } from "node:crypto";
+import { claimDeviceKey, scopeOf } from "@/lib/device";
 import { sessionTalks } from "@/lib/talks";
 import { isQuestionVisible, normalizeCondition, type ConditionalQuestion, type LiveAnswer } from "@/lib/conditions";
 import type { SubmitResult } from "@/components/survey/types";
@@ -53,11 +54,12 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
 
     // 2. Validate the participant and the answers.
     const fields: string[] = [];
-    // An anonymous survey asks no name.
-    const anonymous = settings.anonymous === true;
+    // An anonymous survey asks no name; a fully anonymous one no e-mail either (one answer per device).
+    const full = settings.fullyAnonymous === true;
+    const anonymous = full || settings.anonymous === true;
     const parsed = details.safeParse({
       name: anonymous ? "Anonim" : formData.get("name"),
-      email: String(formData.get("email") ?? "").trim().toLowerCase(),
+      email: full ? "device@anonim.invalid" : String(formData.get("email") ?? "").trim().toLowerCase(),
     });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) fields.push(String(issue.path[0]));
@@ -131,13 +133,19 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
 
     // Only the accepted domains, if the survey names any.
     const domains = emailDomains(settings);
-    if (domains.length && !domains.includes(parsed.data.email.split("@")[1] ?? "")) {
+    if (!full && domains.length && !domains.includes(parsed.data.email.split("@")[1] ?? "")) {
       return { status: "error", code: "domain", fields: ["email"] };
     }
 
-    const email = anonymous ? fingerprint(settings.id, parsed.data.email) : parsed.data.email;
-    const scope = session ? `session:${session.id}` : "event";
-    const duplicate = session ? "duplicateSession" : "duplicate";
+    const email = full
+      ? await claimDeviceKey(settings.id)
+      : anonymous
+        ? fingerprint(settings.id, parsed.data.email)
+        : parsed.data.email;
+    const scope = scopeOf(session?.id ?? null);
+    const duplicate = full
+      ? session ? "duplicateDeviceSession" : "duplicateDevice"
+      : session ? "duplicateSession" : "duplicate";
 
     const editionId = settings.id;
     if (await db.response.findUnique({ where: { editionId_email_scope: { editionId, email, scope } }, select: { id: true } })) {
@@ -176,7 +184,7 @@ export async function submitSurvey(formData: FormData): Promise<SubmitResult> {
     if (!response) throw new Error("Could not allocate a certificate number");
 
     if (response.emailStatus === "held" || response.emailStatus === "anonymous") {
-      return { status: "success", certificate: false, name: response.name, email: response.email, certificateNo: "", token: "" };
+      return { status: "success", certificate: false, name: response.name, email: anonymous ? "" : response.email, certificateNo: "", token: "" };
     }
 
     // 4. Queue the certificate e-mail (sent in the background, retried on failure).

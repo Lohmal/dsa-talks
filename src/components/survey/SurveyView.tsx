@@ -45,20 +45,24 @@ function Card({ children, className = "" }: { children: React.ReactNode; classNa
   );
 }
 
-function Notice(props: Extract<SurveyProps, { status: "closed" | "waiting" }>) {
+function Notice(props: Extract<SurveyProps, { status: "closed" | "waiting" | "sent" }>) {
   const { m, locale } = useLanguage();
   const closed = props.status === "closed";
-  const Icon = closed ? Lock : CalendarClock;
+  const Icon = props.status === "sent" ? CheckCircle2 : closed ? Lock : CalendarClock;
+  const [title, text] =
+    props.status === "sent"
+      ? [m.survey.sentTitle, props.session ? m.survey.sentSessionText : m.survey.sentText]
+      : closed
+        ? [m.survey.closedTitle, m.survey.closedText]
+        : [m.survey.waitingTitle, m.survey.waitingText];
 
   return (
     <Card className="text-center">
       <span className="mx-auto grid size-16 place-items-center rounded-full bg-brand/10 text-brand">
         <Icon className="size-7" />
       </span>
-      <h2 className="mt-6 text-2xl font-extrabold text-ink sm:text-3xl">
-        {closed ? m.survey.closedTitle : m.survey.waitingTitle}
-      </h2>
-      <p className="mx-auto mt-3 max-w-md text-muted">{closed ? m.survey.closedText : m.survey.waitingText}</p>
+      <h2 className="mt-6 text-2xl font-extrabold text-ink sm:text-3xl">{title}</h2>
+      <p className="mx-auto mt-3 max-w-md text-muted">{text}</p>
       {props.status === "waiting" && props.next && (
         <div className="mx-auto mt-8 max-w-md rounded-2xl bg-surface p-5 text-left ring-1 ring-line">
           <p className="text-xs font-extrabold uppercase tracking-[0.28em] text-brand">{m.survey.next}</p>
@@ -83,6 +87,7 @@ function SurveyForm({
   questions,
   sections,
   anonymous,
+  fullyAnonymous,
   domains,
   onDone,
 }: Extract<SurveyProps, { status: "open" }> & { onDone: (result: Extract<SubmitResult, { status: "success" }>) => void }) {
@@ -213,7 +218,7 @@ function SurveyForm({
     const value = (name: string) => String((form?.elements.namedItem(name) as HTMLInputElement | null)?.value ?? "").trim();
     if (index === 0) {
       if (!anonymous && value("name").length < 3) fields.push("name");
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value("email"))) fields.push("email");
+      if (!fullyAnonymous && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value("email"))) fields.push("email");
     }
     for (const q of questions) {
       if (!q.required || pageOf(q.id) !== index || !handlers.isVisible(q.id)) continue;
@@ -322,7 +327,13 @@ function SurveyForm({
               </Card>
             )}
 
-            {index === 0 && (
+            {index === 0 && fullyAnonymous && (
+              <Card>
+                <p className="text-sm text-muted">{m.survey.anonymous.fullNote}</p>
+              </Card>
+            )}
+
+            {index === 0 && !fullyAnonymous && (
               <Card>
                 <SectionTitle>{m.survey.you}</SectionTitle>
                 {anonymous && <p className="mt-2 text-sm text-muted">{m.survey.anonymous.note}</p>}

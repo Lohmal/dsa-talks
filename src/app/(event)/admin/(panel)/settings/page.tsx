@@ -1,3 +1,4 @@
+import PrivacyFields from "@/components/admin/PrivacyFields";
 import { Award, CalendarPlus, Pencil, Power, Trash2 } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
 import type { SurveySession } from "@prisma/client";
@@ -292,19 +293,10 @@ export default async function SettingsPage() {
             >
               <input name="emailDomains" defaultValue={emailDomains(settings).join(", ")} placeholder="ogr.atu.edu.tr, atu.edu.tr" className={inputClass} />
             </Field>
-            <label className="flex items-start gap-3 rounded-xl px-3 py-3 text-sm ring-1 ring-line">
-              <input type="checkbox" name="anonymous" defaultChecked={settings.anonymous === true} className="mt-0.5 size-4 accent-brand" />
-              <span>
-                <span className="block font-bold text-ink">Anonim anket</span>
-                <span className="block text-muted">
-                  Ad soyad sorulmaz. E-posta yalnızca herkesin bir kez yanıt vermesi için kullanılır ve geri çözülemeyecek
-                  biçimde saklanır; panelde ve Excel’de kimin hangi yanıtı verdiği görünmez. Anonim ankette sertifika verilemez.
-                </span>
-              </span>
-            </label>
-            <SubmitButton confirm={settings.anonymous ? undefined : "Anonim anket seçiliyse sertifika kapanır ve bundan sonraki yanıtlarda kim olduğu saklanmaz. Kaydedilsin mi?"}>
-              Kaydet
-            </SubmitButton>
+            <PrivacyFields
+              initial={settings.fullyAnonymous ? "full" : settings.anonymous ? "anonymous" : "open"}
+              submit="Kaydet"
+            />
           </ActionForm>
         </Card>
 

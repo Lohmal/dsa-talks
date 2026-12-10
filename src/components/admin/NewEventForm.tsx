@@ -1,5 +1,6 @@
 "use client";
 
+import PrivacyFields, { privacyConfirm, type Privacy } from "./PrivacyFields";
 import { useState } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { prefixOf, slugify } from "@/lib/slug";
@@ -46,6 +47,7 @@ export default function NewEventForm({
   const [copyFrom, setCopyFrom] = useState(() => sampleFor(firstBox?.kind));
   const [surveyOnly, setSurveyOnly] = useState(false);
   const [copyParticipants, setCopyParticipants] = useState(true);
+  const [privacy, setPrivacy] = useState<Privacy>("open");
   const [boxId, setBoxId] = useState(firstBox?.id ?? "");
   // The address and prefix follow the name until they are typed by hand.
   const [name, setName] = useState("");
@@ -229,23 +231,14 @@ export default function NewEventForm({
               >
                 <input name="emailDomains" placeholder="ogr.atu.edu.tr, atu.edu.tr" className={inputClass} />
               </Field>
-              <label className="flex items-start gap-3 rounded-xl px-3 py-3 text-sm ring-1 ring-line">
-                <input type="checkbox" name="anonymous" className="mt-0.5 size-4 accent-brand" />
-                <span>
-                  <span className="block font-bold text-ink">Anonim anket</span>
-                  <span className="block text-muted">
-                    Ad soyad sorulmaz; e-posta geri çözülemeyecek biçimde saklanır, kimin hangi yanıtı verdiği görünmez.
-                    Sertifika verilemez.
-                  </span>
-                </span>
-              </label>
+              <PrivacyFields onChange={setPrivacy} />
               <p className="text-xs text-muted">Bu ayarlar ilk yıl için geçerlidir; sonra Anket Ayarları → Katılımcılar’dan değiştirilebilir.</p>
             </fieldset>
           )}
         </div>
       </details>
 
-      <SubmitButton>
+      <SubmitButton confirm={!copying || !copyParticipants ? privacyConfirm("open", privacy) : undefined}>
         <Plus className="size-4" /> {copying ? "Kopyalayarak oluştur" : box?.kind === "EVENTS" ? "Etkinliği oluştur" : "Anketi oluştur"}
       </SubmitButton>
     </ActionForm>

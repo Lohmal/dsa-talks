@@ -39,6 +39,8 @@ export type SurveyInfo = {
 
 export type SurveyProps =
   | { status: "closed" }
+  // Fully anonymous and already answered from this device (for this speaker window in that mode).
+  | { status: "sent"; session: boolean }
   | { status: "waiting"; next: { talks: SurveyTalk[]; dateTime: Bilingual } | null }
   | {
       status: "open";
@@ -49,6 +51,7 @@ export type SurveyProps =
       questions: SurveyQuestion[];
       sections: SurveySection[]; // in order; only those with questions
       anonymous: boolean; // no name asked, the e-mail is not kept as it is
+      fullyAnonymous: boolean; // neither name nor e-mail asked; one answer per device
       domains: string[]; // accepted e-mail domains; empty: every address
     };
 
@@ -63,6 +66,6 @@ export type SubmitResult =
     }
   | {
       status: "error";
-      code: "invalid" | "closed" | "duplicate" | "duplicateSession" | "domain" | "server";
+      code: "invalid" | "closed" | "duplicate" | "duplicateSession" | "duplicateDevice" | "duplicateDeviceSession" | "domain" | "server";
       fields?: string[]; // "name", "email" or question ids
     };

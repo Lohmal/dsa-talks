@@ -172,11 +172,16 @@
       "closed": "The survey has just closed, so your answers could not be saved.",
       "duplicate": "This e-mail address has already completed the survey.",
       "duplicateSession": "This e-mail address has already completed the survey for this talk.",
+      "duplicateDevice": "This survey has already been submitted from this device.",
+      "duplicateDeviceSession": "The survey for this talk has already been submitted from this device.",
       "server": "Something went wrong. Please try again in a moment.",
       "domain": "This survey can only be filled in with an {domains} e-mail address."
     },
     "closedTitle": "Registration has ended",
     "closedText": "The survey is no longer accepting responses. Thank you for your interest.",
+    "sentTitle": "Survey already submitted",
+    "sentText": "A response to this survey has already been submitted from this device. Each device can answer once; thank you for taking part.",
+    "sentSessionText": "The survey for this talk has already been submitted from this device. Each device can answer once; thank you for taking part.",
     "waitingTitle": "The survey is not open right now",
     "waitingText": "The survey opens during each talk. Please come back when the talk starts.",
     "next": "Next talk",
@@ -203,6 +208,7 @@
       "successText": "Your answers have been saved. Thank you for taking part and for your feedback."
     },
     "anonymous": {
+      "fullNote": "This survey is fully anonymous: neither your name nor your e-mail address is asked, and nobody can tell who gave which answer. Each device can answer only once.",
       "note": "This survey is anonymous: your name is not asked. Your e-mail address is only used so everyone answers once, and it is stored in a form that cannot be turned back; nobody can see who gave which answer.",
       "emailHint": "Only so you can answer once; it is not stored as it is."
     },

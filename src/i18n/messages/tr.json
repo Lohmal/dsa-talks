@@ -172,11 +172,16 @@
       "closed": "Anket az önce kapandığı için yanıtlarınız kaydedilemedi.",
       "duplicate": "Bu e-posta adresiyle anket zaten doldurulmuş.",
       "duplicateSession": "Bu e-posta adresiyle bu konuşmanın anketi zaten doldurulmuş.",
+      "duplicateDevice": "Bu cihazdan anket zaten gönderilmiş.",
+      "duplicateDeviceSession": "Bu cihazdan bu konuşmanın anketi zaten gönderilmiş.",
       "server": "Bir sorun oluştu. Lütfen biraz sonra tekrar deneyin.",
       "domain": "Bu anket yalnızca {domains} uzantılı e-posta adresleriyle doldurulabilir."
     },
     "closedTitle": "Kayıt süresi sona erdi",
     "closedText": "Anket artık yanıt kabul etmiyor. İlginiz için teşekkür ederiz.",
+    "sentTitle": "Anket zaten gönderilmiş",
+    "sentText": "Bu cihazdan bu anket için yanıt zaten gönderilmiş. Her cihazdan bir kez yanıt verilebilir; katılımınız için teşekkür ederiz.",
+    "sentSessionText": "Bu cihazdan bu konuşmanın anketi zaten gönderilmiş. Her cihazdan bir kez yanıt verilebilir; katılımınız için teşekkür ederiz.",
     "waitingTitle": "Anket şu anda açık değil",
     "waitingText": "Anket her konuşma sırasında açılır. Lütfen konuşma başladığında tekrar gelin.",
     "next": "Sıradaki konuşma",
@@ -203,6 +208,7 @@
       "successText": "Yanıtlarınız kaydedildi. Katılımınız ve görüşleriniz için teşekkür ederiz."
     },
     "anonymous": {
+      "fullNote": "Bu anket tamamen anonimdir: adınız ve e-posta adresiniz sorulmaz, kimin hangi yanıtı verdiği bilinemez. Her cihazdan yalnızca bir kez yanıt verilebilir.",
       "note": "Bu anket anonimdir: adınız sorulmaz. E-posta adresiniz yalnızca herkesin bir kez yanıt verebilmesi için kullanılır ve geri çözülemeyecek biçimde saklanır; kimin hangi yanıtı verdiği görülemez.",
       "emailHint": "Yalnızca bir kez yanıt verebilmeniz için; açık olarak saklanmaz."
     },

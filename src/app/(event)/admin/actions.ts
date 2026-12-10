@@ -83,16 +83,19 @@ export async function setCertificates(_: ActionState, formData: FormData) {
   return ok(`Sertifika açıldı; sertifikasız kalan ${count} kişinin sertifikası sırayla gönderiliyor.`);
 }
 
-// Who may answer a year's survey: the participant fields of a form ("emailDomains", "anonymous")
-// as the fields of the year, or the error to show. An anonymous survey keeps no address to send a
-// certificate to.
-function participantsOf(formData: FormData): { error: string } | { data: { anonymous: boolean; emailDomains: string; certificates?: false } } {
-  const anonymous = formData.get("anonymous") === "on";
+// Who may answer a year's survey: the participant fields of a form ("emailDomains", "privacy":
+// open | anonymous | full) as the fields of the year, or the error to show. An anonymous survey
+// keeps no address to send a certificate to, so it switches certificates off.
+type Participants = { anonymous: boolean; fullyAnonymous: boolean; emailDomains: string; certificates?: false };
+function participantsOf(formData: FormData): { error: string } | { data: Participants } {
+  const privacy = formData.get("privacy");
+  const fullyAnonymous = privacy === "full";
+  const anonymous = fullyAnonymous || privacy === "anonymous";
   // The same parsing the survey uses when it checks an address.
   const domains = emailDomains({ emailDomains: text(formData, "emailDomains") });
   const bad = domains.find((domain) => !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain));
   if (bad) return { error: `“${bad}” bir e-posta uzantısı değil (örnek: ogr.atu.edu.tr).` };
-  return { data: { anonymous, emailDomains: domains.join(", "), ...(anonymous && { certificates: false as const }) } };
+  return { data: { anonymous, fullyAnonymous, emailDomains: domains.join(", "), ...(anonymous && { certificates: false as const }) } };
 }
 
 export async function setParticipants(_: ActionState, formData: FormData) {
@@ -102,7 +105,14 @@ export async function setParticipants(_: ActionState, formData: FormData) {
   const participants = participantsOf(formData);
   if ("error" in participants) return fail(participants.error);
   await db.edition.update({ where: { id: edition.id }, data: participants.data });
-  return ok("Katılımcı ayarları kaydedildi.");
+  const { anonymous, fullyAnonymous } = participants.data;
+  return ok(
+    fullyAnonymous
+      ? "Tam anonim açıldı: ad soyad ve e-posta sorulmuyor, sertifika kapandı; her cihaz bir kez gönderebilir."
+      : anonymous
+        ? "Anonim açıldı: ad soyad sorulmuyor, sertifika kapandı."
+        : "Katılımcı ayarları kaydedildi.",
+  );
 }
 
 export async function setMode(_: ActionState, formData: FormData) {
@@ -1013,7 +1023,7 @@ async function cloneOneEdition({
   surveySlug: string | null;
   copy: CopyFlags;
   access: { accessSelected: boolean; accessUserIds: string[] };
-  participantOverride?: { anonymous: boolean; emailDomains: string; certificates?: false } | null;
+  participantOverride?: Participants | null;
 }) {
   const conference = source.event.template === "CONFERENCE";
   const resolved = (conference ? conferenceContent(source) : eventContent(source)) as Record<string, unknown>;
@@ -1055,6 +1065,7 @@ async function cloneOneEdition({
 
   const participants = participantOverride ?? {
     anonymous: source.anonymous,
+    fullyAnonymous: source.fullyAnonymous,
     emailDomains: source.emailDomains,
     certificates: source.certificates,
   };

@@ -166,6 +166,9 @@ model Edition {
   // Anonymous survey: no name asked; the e-mail is kept only as a keyed fingerprint (one answer per
   // person) with emailStatus "anonymous", so nobody can see who answered what. No certificates.
   anonymous       Boolean?
+  // Fully anonymous (sets anonymous too): neither name nor e-mail is asked; one answer per device
+  // (a cookie of the browser, src/lib/device.ts) in this year, per speaker window in that mode.
+  fullyAnonymous  Boolean?
   // Accepted e-mail domains, comma separated (e.g. "ogr.atu.edu.tr, atu.edu.tr"); empty: every address.
   emailDomains    String?
   createdAt       DateTime   @default(now())
