@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { requireAdmin } from "@/lib/admin";
 import { prefixOf, slugify } from "@/lib/slug";
 import type { Event } from "@prisma/client";
-import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, editionLabel, emailDomains, eventContent, getEdition, visibleEdition, type EditionWithEvent } from "@/lib/editions";
+import { ADMIN_EDITION_COOKIE, adminEdition, certificatesOn, conferenceContent, contentVersion, editionLabel, emailDomains, eventContent, getEdition, isCourse, visibleEdition, type EditionWithEvent } from "@/lib/editions";
 import { accessList, canCreateIn, canDeleteEvent, canManageEvent, canManageUser, canSee, isSuper, roleOf, type Viewer } from "@/lib/access";
 import { seedQuestions } from "@/lib/bootstrap";
 import { DEFAULT_SCALE, MAX_POINTS, MIN_POINTS } from "@/lib/scales";
@@ -161,7 +161,7 @@ export async function saveEventInfo(_: ActionState, formData: FormData) {
   const edition = await formEdition(formData);
   if (!edition) return YEAR_CHANGED;
   await db.edition.update({ where: { id: edition.id }, data: { ...d, ...show } });
-  return ok("Etkinlik bilgileri kaydedildi.");
+  return ok((await isCourse(edition.event)) ? "Ders bilgileri kaydedildi." : "Etkinlik bilgileri kaydedildi.");
 }
 
 // ── Speaker time windows (SESSION mode) ─────────────────────────────────────────────
@@ -757,14 +757,16 @@ export async function deleteUser(_: ActionState, formData: FormData) {
 
 // ── Boxes (departments): superadmins only ─────────────────────────────────────────────
 
+// The site creates these two on start (src/lib/bootstrap.ts), so deleting them would not last.
+const BUILT_IN_EVENTS = ["confdsa", "dsatalks"];
+
 const departmentName = z.string().min(2, "Bölüm adı gerekli.").max(80, "Bölüm adı çok uzun.");
 
 export async function createDepartment(_: ActionState, formData: FormData) {
   if (!isSuper(await requireAdmin())) return fail("Bölümleri yalnızca süper adminler yönetir.");
   const name = departmentName.safeParse(text(formData, "name"));
   if (!name.success) return fail(firstError(name.error));
-  const kind = formData.get("kind") === "EVENTS" ? "EVENTS" : "COURSES";
-  await db.department.create({ data: { name: name.data, kind } });
+  await db.department.create({ data: { name: name.data, kind: "COURSES" } });
   return ok(`${name.data} eklendi.`);
 }
 
@@ -772,27 +774,50 @@ export async function renameDepartment(_: ActionState, formData: FormData) {
   if (!isSuper(await requireAdmin())) return fail("Bölümleri yalnızca süper adminler yönetir.");
   const id = objectId.safeParse(text(formData, "id"));
   const name = departmentName.safeParse(text(formData, "name"));
-  if (!id.success) return fail("Bölüm bulunamadı.");
+  const box = id.success ? await db.department.findUnique({ where: { id: id.data } }) : null;
+  if (!box || box.kind !== "COURSES") return fail("Bölüm bulunamadı.");
   if (!name.success) return fail(firstError(name.error));
-  await db.department.updateMany({ where: { id: id.data }, data: { name: name.data } });
+  await db.department.update({ where: { id: box.id }, data: { name: name.data } });
   return ok("Bölüm adı kaydedildi.");
 }
 
-// Only an empty box goes; it leaves the admins who had it. The samples box stays.
+// Removes a course department with all its courses, surveys, questions, sessions and responses,
+// and strips it from every admin who had it. System boxes (EVENTS, SAMPLES) stay.
 export async function deleteDepartment(_: ActionState, formData: FormData) {
   if (!isSuper(await requireAdmin())) return fail("Bölümleri yalnızca süper adminler yönetir.");
   const id = objectId.safeParse(text(formData, "id"));
   const box = id.success ? await db.department.findUnique({ where: { id: id.data } }) : null;
   if (!box) return fail("Bölüm bulunamadı.");
-  if (box.kind === "SAMPLES") return fail("Örnek anketler bölümü silinemez.");
-  if (await db.event.count({ where: { departmentId: box.id } })) return fail("İçinde etkinlik veya ders olan bölüm silinemez.");
+  if (box.kind !== "COURSES") return fail("Bu bölüm silinemez.");
+  const events = await db.event.findMany({ where: { departmentId: box.id }, select: { id: true, slug: true } });
+  if (events.some((event) => BUILT_IN_EVENTS.includes(event.slug))) {
+    return fail("Sitenin kendi etkinliklerini içeren bölüm silinemez.");
+  }
+  const eventIds = events.map((event) => event.id);
+  const editionIds = eventIds.length
+    ? (await db.edition.findMany({ where: { eventId: { in: eventIds } }, select: { id: true } })).map((e) => e.id)
+    : [];
   const holders = await db.user.findMany({ where: { departmentIds: { has: box.id } }, select: { id: true, departmentIds: true } });
   await db.$transaction([
+    ...(editionIds.length
+      ? [
+          db.response.deleteMany({ where: { editionId: { in: editionIds } } }),
+          db.question.deleteMany({ where: { editionId: { in: editionIds } } }),
+          db.section.deleteMany({ where: { editionId: { in: editionIds } } }),
+          db.surveySession.deleteMany({ where: { editionId: { in: editionIds } } }),
+          db.edition.deleteMany({ where: { id: { in: editionIds } } }),
+        ]
+      : []),
+    ...(eventIds.length ? [db.event.deleteMany({ where: { id: { in: eventIds } } })] : []),
     ...holders.map((holder) =>
       db.user.update({ where: { id: holder.id }, data: { departmentIds: holder.departmentIds.filter((d) => d !== box.id) } }),
     ),
     db.department.delete({ where: { id: box.id } }),
   ]);
+  const jar = await cookies();
+  const chosen = jar.get(ADMIN_EDITION_COOKIE)?.value;
+  if (chosen && editionIds.includes(chosen)) jar.delete({ name: ADMIN_EDITION_COOKIE, path: "/admin" });
+  revalidatePath("/", "layout");
   return ok(`${box.name} silindi.`);
 }
 
@@ -1383,9 +1408,9 @@ export async function updateEvent(_: ActionState, formData: FormData) {
   const id = objectId.safeParse(text(formData, "id"));
   const event = id.success ? await db.event.findUnique({ where: { id: id.data } }) : null;
   const years = event ? await db.edition.findMany({ where: { eventId: event.id } }) : [];
-  if (!event || !canManageEvent(viewer, event, years)) return fail("Etkinlik bulunamadı.");
+  if (!event || !canManageEvent(viewer, event, years)) return fail("Kayıt bulunamadı.");
   const parsed = z
-    .object({ name: z.string().min(2, "Etkinlik adı gerekli.").max(60), prefix: prefixSchema, order: z.coerce.number().int().min(0).max(999) })
+    .object({ name: z.string().min(2, "Ad gerekli.").max(60), prefix: prefixSchema, order: z.coerce.number().int().min(0).max(999) })
     .safeParse({ name: text(formData, "name"), prefix: text(formData, "prefix").toUpperCase(), order: text(formData, "order") || "0" });
   if (!parsed.success) return fail(firstError(parsed.error));
   // Moving to another box: one the admin may use too.
@@ -1403,11 +1428,8 @@ export async function updateEvent(_: ActionState, formData: FormData) {
     },
   });
   revalidatePath("/", "layout");
-  return ok("Etkinlik bilgileri kaydedildi.");
+  return ok(box.kind === "COURSES" ? "Ders bilgileri kaydedildi." : "Etkinlik bilgileri kaydedildi.");
 }
-
-// The site creates these two on start (src/lib/bootstrap.ts), so deleting them would not last.
-const BUILT_IN_EVENTS = ["confdsa", "dsatalks"];
 
 // An event with all its years, questions, sessions and responses. An event with responses needs
 // its short name typed in, since its certificates stop verifying.
@@ -1416,13 +1438,24 @@ export async function deleteEvent(_: ActionState, formData: FormData) {
   const id = objectId.safeParse(text(formData, "id"));
   const event = id.success ? await db.event.findUnique({ where: { id: id.data } }) : null;
   const years = event ? await db.edition.findMany({ where: { eventId: event.id } }) : [];
-  if (!event || !canManageEvent(viewer, event, years)) return fail("Etkinlik bulunamadı.");
-  if (!canDeleteEvent(viewer, event, years)) return fail("Bu etkinliğin göremediğiniz yılları var; silmek için bir süper admine başvurun.");
+  if (!event || !canManageEvent(viewer, event, years)) return fail("Kayıt bulunamadı.");
+  const course = await isCourse(event);
+  if (!canDeleteEvent(viewer, event, years)) {
+    return fail(
+      course
+        ? "Bu dersin göremediğiniz anketleri var; silmek için bir süper admine başvurun."
+        : "Bu etkinliğin göremediğiniz yılları var; silmek için bir süper admine başvurun.",
+    );
+  }
   if (BUILT_IN_EVENTS.includes(event.slug)) return fail(`${event.name} sitenin kendi etkinliği; silinemez.`);
   const editionIds = (await db.edition.findMany({ where: { eventId: event.id }, select: { id: true } })).map((e) => e.id);
   const responses = await db.response.count({ where: { editionId: { in: editionIds } } });
   if (responses > 0 && text(formData, "confirmSlug") !== event.slug) {
-    return fail(`Bu etkinliğin ${responses} yanıtı var. Silmek için kutuya kısa adını (${event.slug}) yazın.`);
+    return fail(
+      course
+        ? `Bu dersin ${responses} yanıtı var. Silmek için kutuya kısa adını (${event.slug}) yazın.`
+        : `Bu etkinliğin ${responses} yanıtı var. Silmek için kutuya kısa adını (${event.slug}) yazın.`,
+    );
   }
   await db.$transaction([
     db.response.deleteMany({ where: { editionId: { in: editionIds } } }),
@@ -1437,10 +1470,11 @@ export async function deleteEvent(_: ActionState, formData: FormData) {
   if (chosen && editionIds.includes(chosen)) jar.delete({ name: ADMIN_EDITION_COOKIE, path: "/admin" });
   revalidatePath("/", "layout");
   revalidatePath("/admin", "layout");
-  return ok(`${event.name} ve bütün yılları silindi.`);
+  return ok(course ? `${event.name} ve bütün anketleri silindi.` : `${event.name} ve bütün yılları silindi.`);
 }
 
-// Only an empty year/survey can go: no responses, and not the sole remaining edition of the current year.
+// Deletes a year or an individual survey together with its questions, sections, sessions and
+// responses; only the sole remaining edition of the current year stays.
 export async function deleteEdition(_: ActionState, formData: FormData) {
   const edition = await visibleEdition(text(formData, "id"));
   if (!edition) return fail("Kayıt bulunamadı.");
@@ -1448,12 +1482,8 @@ export async function deleteEdition(_: ActionState, formData: FormData) {
   if (edition.year === edition.event.currentYear && sameYearCount <= 1) {
     return fail("Güncel yılın son kaydı silinemez; önce başka bir yılı güncel yapın.");
   }
-  // Its address (and printed QR codes) would otherwise open another survey of the year.
-  if (!edition.surveySlug && sameYearCount > 1) {
-    return fail("Yılın ana anketi, aynı yılın diğer anketleri silinmeden silinemez.");
-  }
-  if (await db.response.count({ where: { editionId: edition.id } })) return fail("Yanıtı olan bir anket silinemez.");
   await db.$transaction([
+    db.response.deleteMany({ where: { editionId: edition.id } }),
     db.question.deleteMany({ where: { editionId: edition.id } }),
     db.section.deleteMany({ where: { editionId: edition.id } }),
     db.surveySession.deleteMany({ where: { editionId: edition.id } }),

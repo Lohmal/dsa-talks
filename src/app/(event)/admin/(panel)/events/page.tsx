@@ -42,7 +42,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
   // Copy choices inside an event card: its own years first, then the other events of the same
   // template it may copy from (samples included), under their boxes.
   const copyOptionsFor = (target: (typeof events)[number]): SelectOption[] => [
-    ...copyOptionsOf(target, "Bu etkinlik", target.surveyOnly === true),
+    ...copyOptionsOf(target, target.surveyOnly && kindOf(target) === "COURSES" ? "Bu ders" : "Bu etkinlik", target.surveyOnly === true),
     ...forms.sources
       .filter((other) => other.id !== target.id && other.template === target.template)
       .sort((a, b) => Number(b.departmentId === samples) - Number(a.departmentId === samples))
@@ -51,7 +51,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
       ),
   ];
 
-  const eventCard = (event: (typeof events)[number]) => {
+  const eventBody = (event: (typeof events)[number]) => {
     const latest = event.editions[0];
     // isCourse: survey-only (its surveys live at /anketler); course: one of a course box, for the words.
     const isCourse = event.surveyOnly === true;
@@ -60,25 +60,23 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
     const sameYearCount = (year: number) => event.editions.filter((e) => e.year === year).length;
 
     return (
-      <Card
-        key={event.id}
-        title={event.name}
-        description={
-          event.template === "CONFERENCE"
-            ? "Konferans: sitenin ana sayfası ve sayfaları"
-            : isCourse
-              ? `Yalnızca anket: /anketler/${event.slug} (sitede görünmez; aynı yılda birden fazla anket açılabilir)`
-              : `Etkinlik sayfası: /etkinlikler/${event.slug}`
-        }
-        actions={<Badge tone="navy">Sertifika: {event.certificatePrefix}-YIL-XXXXXX</Badge>}
-      >
+      <>
         <ul className="divide-y divide-line rounded-2xl ring-1 ring-line">
           {event.editions.map((edition) => {
             const full = { ...edition, event };
             const current = edition.year === event.currentYear;
             const responses = responsesOf(edition.id);
             const path = isCourse ? (surveyPath(full) ?? "/") : editionPath(full);
-            const canDelete = responses === 0 && (!current || sameYearCount(edition.year) > 1);
+            const yearCount = sameYearCount(edition.year);
+            const canDelete = !current || yearCount > 1;
+            const primaryNote =
+              !edition.surveySlug && yearCount > 1
+                ? ` Not: ${path} adresi silindikten sonra bu yılın kalan ilk anketini açar.`
+                : "";
+            const deleteConfirm =
+              responses > 0
+                ? `${editionLabel(full)} içinde ${responses} yanıt var! Yanıtları, metinleri ve soruları kalıcı olarak silinir (verilmiş sertifikalar artık doğrulanamaz).${primaryNote} Silinsin mi?`
+                : `${editionLabel(full)} silinsin mi? Metinleri ve soruları da silinir.${primaryNote}`;
             return (
               <li key={edition.id} className="px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -113,11 +111,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
                     {canDelete && (
                       <ActionForm action={deleteEdition}>
                         <input type="hidden" name="id" value={edition.id} />
-                        <SubmitButton
-                          tone="danger"
-                          size="sm"
-                          confirm={`${editionLabel(full)} silinsin mi? Metinleri ve soruları da silinir.`}
-                        >
+                        <SubmitButton tone="danger" size="sm" confirm={deleteConfirm}>
                           <Trash2 className="size-4" /> Sil
                         </SubmitButton>
                       </ActionForm>
@@ -265,27 +259,42 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
           </details>
         )}
 
-        <details className="mt-3 rounded-2xl ring-1 ring-line">
-          <summary className="cursor-pointer select-none px-4 py-3 font-bold text-ink">Etkinlik bilgileri</summary>
+        <details className="group/info mt-3 rounded-2xl ring-1 ring-line">
+          <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-2 px-4 py-3 font-bold text-ink [&::-webkit-details-marker]:hidden">
+            <span className="flex items-center gap-2">
+              <Pencil className="size-4 text-brand" />
+              {course ? "Ders bilgileri" : "Etkinlik bilgileri"}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1 text-xs font-bold text-ink ring-1 ring-line transition-colors group-hover/info:ring-ink/30">
+              Düzenle
+              <ChevronDown className="size-3.5 text-muted transition-transform duration-200 group-open/info:rotate-180" />
+            </span>
+          </summary>
           <ActionForm action={updateEvent} className="space-y-4 border-t border-line p-4">
             <input type="hidden" name="id" value={event.id} />
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Field label="Ad">
+            {course && <input type="hidden" name="surveyOnly" value="on" />}
+            <div className={`grid gap-4 sm:grid-cols-2 ${course ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
+              <Field label={course ? "Ders adı" : "Ad"}>
                 <input name="name" defaultValue={event.name} className={inputClass} />
               </Field>
               <Field label="Sertifika öneki" hint="Yeni sertifikalarda kullanılır; verilmiş numaralar değişmez.">
                 <input name="prefix" defaultValue={event.certificatePrefix} className={inputClass} />
               </Field>
-              <Field label="Sıra" hint="Etkinlikler sayfasındaki ve paneldeki sıra.">
+              <Field label="Sıra" hint={course ? "Paneldeki sıra." : "Etkinlikler sayfasındaki ve paneldeki sıra."}>
                 <input name="order" type="number" defaultValue={event.order} className={inputClass} />
               </Field>
-              <label className="flex items-center gap-3 self-end rounded-xl px-3 py-2.5 text-sm font-semibold text-ink ring-1 ring-line">
-                <input type="checkbox" name="surveyOnly" defaultChecked={isCourse} className="size-4 accent-brand" />
-                Yalnızca anket (sitede görünmesin)
-              </label>
+              {!course && (
+                <label className="flex items-center gap-3 self-end rounded-xl px-3 py-2.5 text-sm font-semibold text-ink ring-1 ring-line">
+                  <input type="checkbox" name="surveyOnly" defaultChecked={isCourse} className="size-4 accent-brand" />
+                  Yalnızca anket (sitede görünmesin)
+                </label>
+              )}
             </div>
             {boxChoices(event).length > 1 && (
-              <Field label="Bölüm" hint="Etkinliği başka bir bölüme taşır; o bölümün adminleri görür.">
+              <Field
+                label="Bölüm"
+                hint={course ? "Dersi başka bir bölüme taşır; o bölümün adminleri görür." : "Etkinliği başka bir bölüme taşır; o bölümün adminleri görür."}
+              >
                 <Select
                   name="departmentId"
                   label="Bölüm"
@@ -301,29 +310,47 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
         {!["confdsa", "dsatalks"].includes(event.slug) && canDeleteEvent(viewer, event, all.find((e) => e.id === event.id)?.editions ?? []) && (
           <details className="mt-3 rounded-2xl ring-1 ring-red-200">
             <summary className="flex cursor-pointer select-none items-center gap-2 px-4 py-3 font-bold text-red-700">
-              <Trash2 className="size-4" /> Etkinliği sil
+              <Trash2 className="size-4" /> {course ? "Dersi sil" : "Etkinliği sil"}
             </summary>
             <ActionForm action={deleteEvent} className="space-y-4 border-t border-red-100 p-4">
               <input type="hidden" name="id" value={event.id} />
               <p className="text-sm text-muted">
                 {eventResponses > 0
-                  ? `Bütün yılları, soruları ve ${eventResponses} yanıtıyla birlikte silinir. Verilmiş sertifikalar artık doğrulanamaz. Gerekirse önce Yanıtlar'dan dışa aktarın. Geri alınamaz.`
-                  : "Bütün yılları, metinleri ve sorularıyla birlikte silinir. Henüz yanıtı yok. Geri alınamaz."}
+                  ? `Bütün ${course ? "anketleri" : "yılları"}, soruları ve ${eventResponses} yanıtıyla birlikte silinir. Verilmiş sertifikalar artık doğrulanamaz. Gerekirse önce Yanıtlar'dan dışa aktarın. Geri alınamaz.`
+                  : `Bütün ${course ? "anketleri" : "yılları"}, metinleri ve sorularıyla birlikte silinir. Henüz yanıtı yok. Geri alınamaz.`}
               </p>
               {eventResponses > 0 && (
                 <Field label={`Onaylamak için kısa adını yazın: ${event.slug}`}>
                   <input name="confirmSlug" autoComplete="off" className={inputClass} />
                 </Field>
               )}
-              <SubmitButton tone="danger" confirm={`${event.name} bütün yıllarıyla silinsin mi? Bu geri alınamaz.`}>
-                <Trash2 className="size-4" /> Etkinliği sil
+              <SubmitButton
+                tone="danger"
+                confirm={`${event.name} bütün ${course ? "anketleriyle" : "yıllarıyla"} silinsin mi? Bu geri alınamaz.`}
+              >
+                <Trash2 className="size-4" /> {course ? "Dersi sil" : "Etkinliği sil"}
               </SubmitButton>
             </ActionForm>
           </details>
         )}
-      </Card>
+      </>
     );
   };
+
+  const eventCard = (event: (typeof events)[number]) => (
+    <Card
+      key={event.id}
+      title={event.name}
+      description={
+        event.template === "CONFERENCE"
+          ? "Konferans: sitenin ana sayfası ve sayfaları"
+          : `Etkinlik sayfası: /etkinlikler/${event.slug}`
+      }
+      actions={<Badge tone="navy">Sertifika: {event.certificatePrefix}-YIL-XXXXXX</Badge>}
+    >
+      {eventBody(event)}
+    </Card>
+  );
 
   // Events first, then course boxes, samples last; a heading per box once there is more than one.
   const kindRank = { EVENTS: 0, COURSES: 1, SAMPLES: 2 } as const;
@@ -339,8 +366,11 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
       const total = event.editions.reduce((sum, edition) => sum + responsesOf(edition.id), 0);
       const openCount = event.editions.filter((e) => e.isOpen).length;
       return (
-        <details key={event.id} className="group">
-          <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-3 rounded-2xl bg-white px-5 py-4 shadow-card ring-1 ring-ink/5 transition-shadow hover:shadow-lg group-open:mb-3 [&::-webkit-details-marker]:hidden">
+        <details
+          key={event.id}
+          className="group/course overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-ink/5 transition-shadow hover:shadow-lg open:ring-ink/10"
+        >
+          <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-3 px-5 py-4 transition-colors group-open/course:border-b group-open/course:border-line group-open/course:bg-surface/40 sm:px-6 [&::-webkit-details-marker]:hidden">
             <span className="min-w-0">
               <span className="block truncate font-extrabold text-ink">{event.name}</span>
               <span className="block text-sm text-muted">
@@ -348,9 +378,17 @@ export default async function EventsPage({ searchParams }: PageProps<"/admin/eve
                 {openCount > 0 ? ` · ${openCount} açık` : ""} · {total} yanıt
               </span>
             </span>
-            <ChevronDown className="size-5 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180" />
+            <ChevronDown className="size-5 shrink-0 text-muted transition-transform duration-200 group-open/course:rotate-180" />
           </summary>
-          {eventCard(event)}
+          <div className="p-5 sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted">
+                Yalnızca anket: /anketler/{event.slug} (sitede görünmez; aynı yılda birden fazla anket açılabilir)
+              </p>
+              <Badge tone="navy">Sertifika: {event.certificatePrefix}-YIL-XXXXXX</Badge>
+            </div>
+            {eventBody(event)}
+          </div>
         </details>
       );
     });
